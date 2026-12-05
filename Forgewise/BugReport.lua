@@ -9,7 +9,7 @@ local BR = {}
 ns.BugReport = BR
 
 -- Where reports go (set to the project's GitHub "new issue" page).
-BR.URL = "https://www.curseforge.com/wow/addons/forgewise"   -- switches to the GitHub "new issue" page once the repo exists
+BR.URL = "https://github.com/mtoast6677/forgewise/issues/new/choose"
 
 ---------------------------------------------------------------------------
 -- Error log: the last 20 problems Forgewise noticed (kept for this session)

@@ -72,7 +72,7 @@ Each of these can be turned off under **Settings > Professions**: Where to buy (
 - `/fw fx lucky`, `unlucky`, `rare`, `epic` or `jackpot` previews them. Each can be turned off in Settings (Roll luck and Loot sounds). With reduced motion on, the sparks, shakes and spins are skipped.
 
 ## Found a bug?
-`/fw bug` (or Settings → General → Report a bug) builds a report with your description, the Forgewise and WoW versions, your level, class, specs and professions, key settings, other addons, and any errors Forgewise caught this session. No character or account names. Copy it and paste it as a new issue on the project page.
+`/fw bug` (or Settings → General → Report a bug) builds a report with your description, the Forgewise and WoW versions, your level, class, specs and professions, key settings, other addons, and any errors Forgewise caught this session. No character or account names. Copy it and paste it into a new issue at https://github.com/mtoast6677/forgewise/issues (the button in the window shows the link).
 
 ## Leveling routes (purple)
 Built-in 1–300 routes for Alchemy, Blacksmithing, Enchanting, Engineering, Leatherworking, Tailoring, Cooking and First Aid, worked out by Forgewise itself from WoW Forever's own recipe data (skill-up colours from the Forever game files via LibProfessionDB, Forever trainer lists): only recipes you start with or can learn from a regular trainer, and at each skill level the recipe that gives the most skill points for the materials (orange always gives a point; yellow falls off toward grey). Routes don't use live prices, so they sit alongside the addon's own Auctionator-based picks, and where a route ends (higher recipes come from vendors and drops) the addon pick takes over:
