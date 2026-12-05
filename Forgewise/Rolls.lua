@@ -144,6 +144,12 @@ function R:SessionLabel()
     return d.name and ("since " .. d.name) or "this session"
 end
 
+-- Clear the current session/instance tally, keeping which instance it is.
+function R:ResetSession()
+    local d = db().dungeon or {}
+    R:ResetDungeon(d.name, d.id)
+end
+
 function R:ResetDungeon(name, id)
     local r = db()
     r.dungeon = { players = {}, name = name, id = id, started = time() }

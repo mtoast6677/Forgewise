@@ -246,17 +246,20 @@ M.viewTabs = viewTabs
 
 local resetBtn = textButton(M, "reset", 38)
 resetBtn:SetPoint("RIGHT", close, "LEFT", -2, 0)
+-- always resets this instance/session (luck and loot value); character and account
+-- totals are only cleared with /luck wipe
 resetBtn:SetScript("OnClick", function()
-    local scope = ns.settings.luckScope or "dungeon"
-    if scope == "dungeon" then
-        R:ResetDungeon(R:DungeonName(), nil)
-        ns:Print("Session roll tally reset.")
-    elseif scope == "character" then
-        ns:Print("To clear this character's roll stats: /luck wipe character confirm")
-    else
-        ns:Print("To clear all-character roll stats: /luck wipe confirm")
-    end
+    R:ResetSession()
+    ns:Print(("Reset this session's luck and loot (%s). Character and all-character totals are kept."):format(R:SessionLabel()))
+    M:Render()
 end)
+resetBtn:HookScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Reset this instance")
+    GameTooltip:AddLine("Clears the current instance's (session's) rolls and loot value. Character and all-character totals are kept; clear those with /luck wipe.", 1, 1, 1, true)
+    GameTooltip:Show()
+end)
+resetBtn:HookScript("OnLeave", function() GameTooltip:Hide() end)
 
 local report = textButton(M, "announce", 58)
 report:SetPoint("RIGHT", resetBtn, "LEFT", -2, 0)
