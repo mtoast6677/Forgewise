@@ -78,6 +78,7 @@ realStep = function(_, dt)
     end
     if #tweens == 0 and #parts == 0 then
         driver:SetScript("OnUpdate", nil); running = false
+        if FX.ReleaseShapes then FX.ReleaseShapes() end   -- nothing animating: nothing should be showing
     end
 end
 local function wake()
@@ -149,6 +150,7 @@ function FX:ClearAll()
         screen.flash:SetAlpha(0); screen.dim:SetAlpha(0)
         for _, q in ipairs(screen.pool) do q.tex:Hide(); q.free = true end
     end
+    if FX.ReleaseShapes then FX.ReleaseShapes() end
     driver:SetScript("OnUpdate", nil); running = false
 end
 
@@ -263,14 +265,24 @@ end
 -- Shapes: ring shockwave, rays, glow
 ---------------------------------------------------------------------------
 local spare = {}
+-- Shapes in use (rings, beams, rays...). Tracked so clearing the screen, or the effects
+-- running out, can never leave one on screen.
+local live = {}
 local function shape(path, layer, sub)
     local s = getScreen()
     local t = table.remove(spare) or tex(s, layer or "ARTWORK", nil, "ADD", sub or 0)
     t:SetTexture(path); t:SetBlendMode("ADD"); t:SetRotation(0)
     t:ClearAllPoints(); t:Show()
+    live[t] = true
     return t
 end
-local function release(t) t:Hide(); spare[#spare + 1] = t end
+local function release(t)
+    t:Hide()
+    if live[t] then live[t] = nil; spare[#spare + 1] = t end
+end
+local function releaseAllShapes() for t in pairs(live) do release(t) end end
+FX.ReleaseShapes = releaseAllShapes
+FX.LiveShapes = function() local n = 0; for _ in pairs(live) do n = n + 1 end; return n end
 
 -- Expanding ring from x, y.
 function FX:Ring(x, y, color, from, to, dur, alpha)
