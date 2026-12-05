@@ -246,17 +246,73 @@ M.viewTabs = viewTabs
 
 local resetBtn = textButton(M, "reset", 38)
 resetBtn:SetPoint("RIGHT", close, "LEFT", -2, 0)
--- always resets this instance/session (luck and loot value); character and account
--- totals are only cleared with /luck wipe
-resetBtn:SetScript("OnClick", function()
-    R:ResetSession()
-    ns:Print(("Reset this session's luck and loot (%s). Character and all-character totals are kept."):format(R:SessionLabel()))
-    M:Render()
-end)
+-- reset: clears what you're looking at, after a confirmation
+local confirm = CreateFrame("Frame", nil, M, "BackdropTemplate")
+M.resetConfirm = confirm
+confirm:SetFrameStrata("DIALOG"); confirm:SetToplevel(true)
+Th:Paint(confirm, "popup")
+confirm:EnableMouse(true); confirm:Hide()
+confirm:SetPoint("TOP", M, "TOP", 0, -26); confirm:SetWidth(270)
+confirm.text = txt(confirm, 11, "CENTER"); confirm.text:SetPoint("TOPLEFT", 10, -10); confirm.text:SetPoint("TOPRIGHT", -10, -10)
+confirm.btns = {}
+for i = 1, 3 do
+    local b = textButton(confirm, "", 80)
+    b:SetHeight(20)
+    confirm.btns[i] = b
+end
+local function wipeScope(what)
+    if what == "character" then
+        R:WipeCharacter()
+    elseif what == "lifetime" then
+        ns.db.rolls.lifetime = {}
+    end
+    R:ResetSession()   -- the session is part of every larger total, so it goes too
+    R:Changed()
+end
+function M:AskReset()
+    local scope = simple() and "dungeon" or (ns.settings.luckScope or "dungeon")
+    local label = R:SessionLabel()
+    local opts
+    if scope == "character" then
+        confirm.text:SetText(("Clear all luck and loot for |cffffffff%s|r?\nThis can't be undone."):format(UnitName("player") or "this character"))
+        opts = { { "Clear character", "character" }, { "Just " .. label, "dungeon" }, { "Cancel" } }
+    elseif scope == "lifetime" then
+        confirm.text:SetText("Clear luck and loot for |cffffffffall characters|r, including Luck MMR?\nThis can't be undone.")
+        opts = { { "Clear all", "lifetime" }, { "Just " .. label, "dungeon" }, { "Cancel" } }
+    else
+        confirm.text:SetText(("Clear this session's luck and loot (|cffffffff%s|r)?\nCharacter and all-character totals are kept."):format(label))
+        opts = { { "Clear session", "dungeon" }, { "Cancel" } }
+    end
+    local n = #opts
+    local w = (confirm:GetWidth() - 12 - (n - 1) * 4) / n
+    for i, b in ipairs(confirm.btns) do
+        local o = opts[i]
+        b:SetShown(o ~= nil)
+        if o then
+            b.t:SetText(o[1]); b:SetWidth(w)
+            b:ClearAllPoints(); b:SetPoint("BOTTOMLEFT", 6 + (i - 1) * (w + 4), 8)
+            b:SetActive(i == 1)
+            b:SetScript("OnClick", function()
+                confirm:Hide()
+                if not o[2] then return end
+                wipeScope(o[2])
+                local msg = ({ dungeon = ("Cleared this session's luck and loot (%s)."):format(label),
+                    character = "Cleared this character's luck and loot.",
+                    lifetime = "Cleared luck and loot for all characters." })[o[2]]
+                ns:Print(msg)
+                M:Render()
+            end)
+        end
+    end
+    confirm:SetHeight((confirm.text:GetStringHeight() or 28) + 48)
+    confirm:Show(); confirm:Raise()
+end
+M:HookScript("OnHide", function() confirm:Hide() end)
+resetBtn:SetScript("OnClick", function() if confirm:IsShown() then confirm:Hide() else M:AskReset() end end)
 resetBtn:HookScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText("Reset this instance")
-    GameTooltip:AddLine("Clears the current instance's (session's) rolls and loot value. Character and all-character totals are kept; clear those with /luck wipe.", 1, 1, 1, true)
+    GameTooltip:SetText("Reset")
+    GameTooltip:AddLine("Clears the luck and loot you're viewing (session, this character or all characters), after you confirm.", 1, 1, 1, true)
     GameTooltip:Show()
 end)
 resetBtn:HookScript("OnLeave", function() GameTooltip:Hide() end)

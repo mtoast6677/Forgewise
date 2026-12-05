@@ -9,6 +9,7 @@ res = L.execute(r"""return function(ns)
   local FIRE = function(ev, ...) for _,fn in ipairs(ns.handlers[ev] or {}) do fn(...) end end
   FIRE('ADDON_LOADED','WoWForDummies'); FIRE('PLAYER_ENTERING_WORLD', true, false)
   ns.settings.rolls = true
+  FrameClass.SetShown = function(self, v) if v then self:Show() else self:Hide() end end
   local R, M = ns.Rolls, ns.LuckMeter
   for _, r in ipairs({40, 60, 80}) do FIRE('CHAT_MSG_SYSTEM', ('Chris rolls %d (1-100)'):format(r)) end
   FIRE("CHAT_MSG_LOOT", "You receive loot: |cffffffff|Hitem:1520::::::::60:::::|h[Troll Sweat]|h|r.")
@@ -19,10 +20,32 @@ res = L.execute(r"""return function(ns)
   local btn
   for _, f in ipairs(ALLFRAMES) do if f.t and f.t.GetText and f.t:GetText() == "reset" then btn = f end end
   btn:GetScript("OnClick")(btn)
-  check("session cleared from the character view", next(R:Scope("dungeon")) == nil)
-  check("character totals kept", (R:Scope("character")[me] or {}).n == 3 and (R:Scope("character")[me] or {}).lootValue == 71)
-  check("lifetime kept", (R:Scope("lifetime")[me] or {}).n == 3)
+  local C = M.resetConfirm
+  check("reset asks first", C:IsShown())
+  check("nothing cleared yet", (R:Scope("character")[me] or {}).n == 3)
+  check("character view offers: clear character / just session / cancel", C.btns[1].t:GetText() == "Clear character" and C.btns[2].t:GetText():find("^Just ") and C.btns[3].t:GetText() == "Cancel")
+  C.btns[3]:GetScript("OnClick")(C.btns[3])
+  check("cancel keeps everything", not C:IsShown() and (R:Scope("dungeon")[me] or {}).n == 3)
+  btn:GetScript("OnClick")(btn)
+  C.btns[2]:GetScript("OnClick")(C.btns[2])
+  check("'just this session' clears the session only", next(R:Scope("dungeon")) == nil and (R:Scope("character")[me] or {}).n == 3)
   check("same session label after reset", R:SessionLabel() == before)
+  btn:GetScript("OnClick")(btn)
+  C.btns[1]:GetScript("OnClick")(C.btns[1])
+  check("clear character empties the character view", next(R:Scope("character")) == nil)
+  check("lifetime kept", (R:Scope("lifetime")[me] or {}).n == 3)
+  -- session view: two buttons
+  FIRE('CHAT_MSG_SYSTEM', 'Chris rolls 50 (1-100)')
+  ns.settings.luckScope = "dungeon"; M:Render()
+  btn:GetScript("OnClick")(btn)
+  check("session view: Clear session / Cancel", C.btns[1].t:GetText() == "Clear session" and C.btns[2].t:GetText() == "Cancel" and not C.btns[3]:IsShown())
+  C.btns[1]:GetScript("OnClick")(C.btns[1])
+  check("session cleared", next(R:Scope("dungeon")) == nil)
+  -- all chars
+  ns.settings.luckScope = "lifetime"; M:Render()
+  btn:GetScript("OnClick")(btn)
+  C.btns[1]:GetScript("OnClick")(C.btns[1])
+  check("clear all empties lifetime", next(R:Scope("lifetime")) == nil)
   return table.concat(out, "\n")
 end""")(ns)
 print(res); print("FAILS:", res.count("FAIL "))
