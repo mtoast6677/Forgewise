@@ -1,7 +1,7 @@
 -- Forgewise: core (namespace, events, saved variables, helpers)
 local ADDON, ns = ...
 ns.name = ADDON
-ns.version = "1.0.42"
+ns.version = "1.0.43"
 ns.PATH = "Interface\\AddOns\\" .. ADDON .. "\\"   -- works whatever the folder is called
 ns.ICON = ns.PATH .. "Media\\Icon"   -- 64x64, round, for small spots (minimap, addon list)
 ns.LOGO = ns.PATH .. "Media\\Logo"   -- 256x256 ringed logo
@@ -27,6 +27,7 @@ end
 
 local evClock = debugprofilestop
 ns.evPerf = {}
+ns.perf = ns.perf or {}
 bus:SetScript("OnEvent", function(_, event, ...)
     local list = ns.handlers[event]
     if not list then return end
@@ -75,9 +76,65 @@ function ns:Debounce(key, delay, fn)
     pending[key] = true
     C_Timer.After(delay, function()
         pending[key] = nil
+        local t0 = evClock and evClock()
         local ok, err = pcall(fn)
         if not ok then geterrorhandler()(err) end
+        if t0 and ns.perfNote then ns.perfNote("job:" .. key, evClock() - t0) end
     end)
+end
+
+function ns:MemoryKB()
+    local upd = (C_AddOns and C_AddOns.UpdateAddOnMemoryUsage) or UpdateAddOnMemoryUsage
+    local get = (C_AddOns and C_AddOns.GetAddOnMemoryUsage) or GetAddOnMemoryUsage
+    if not (upd and get) then return nil end
+    pcall(upd)
+    local ok, kb = pcall(get, "Forgewise")
+    return ok and kb or nil
+end
+
+-- Loading screens: how long each took and how much of it was Forgewise's event handlers
+ns.loadScreens = { n = 0, total = 0, fw = 0, fwMax = 0 }
+local lsStart, lsFw
+local function evTotal() local t = 0; for _, p in pairs(ns.evPerf) do t = t + p.total end; return t end
+local lsFrame = CreateFrame("Frame")
+pcall(lsFrame.RegisterEvent, lsFrame, "LOADING_SCREEN_ENABLED")
+pcall(lsFrame.RegisterEvent, lsFrame, "LOADING_SCREEN_DISABLED")
+lsFrame:SetScript("OnEvent", function(_, ev)
+    if not evClock then return end
+    if ev == "LOADING_SCREEN_ENABLED" then
+        lsStart, lsFw = evClock(), evTotal()
+    elseif lsStart then
+        local ls = ns.loadScreens
+        local fw = evTotal() - lsFw
+        ls.n, ls.total, ls.fw = ls.n + 1, ls.total + (evClock() - lsStart), ls.fw + fw
+        if fw > ls.fwMax then ls.fwMax = fw end
+        lsStart = nil
+    end
+end)
+
+-- Saved for the developer: the last session's timings (top 15 each), memory and loading screens
+local function snapshotPerf()
+    if not ns.db then return end
+    local function top(t, n)
+        local l = {}
+        for k, p in pairs(t) do l[#l + 1] = { k, p.n, math.floor(p.total + 0.5), math.floor(p.max * 10 + 0.5) / 10 } end
+        table.sort(l, function(a, b) return a[3] > b[3] end)
+        local out = {}
+        for i = 1, math.min(n, #l) do out[i] = ("%s n=%d total=%dms max=%.1fms"):format(l[i][1], l[i][2], l[i][3], l[i][4]) end
+        return out
+    end
+    ns.db.perfLog = { v = ns.version, t = time(), mem = ns:MemoryKB(), loading = ns.loadScreens,
+        events = top(ns.evPerf, 15), funcs = top(ns.perf, 15) }
+end
+ns:On("PLAYER_LOGOUT", snapshotPerf)
+
+-- record a timing under a name (/fw perf), from code that isn't wrapped in ns:Timed
+function ns.perfNote(name, dt)
+    local p = ns.perf and ns.perf[name]
+    if not ns.perf then return end
+    if not p then p = { n = 0, total = 0, max = 0 }; ns.perf[name] = p end
+    p.n, p.total = p.n + 1, p.total + dt
+    if dt > p.max then p.max = dt end
 end
 
 ---------------------------------------------------------------------------
@@ -287,7 +344,7 @@ end)
 ---------------------------------------------------------------------------
 -- Lightweight profiler (/fw perf): total/max ms per tracked function
 ---------------------------------------------------------------------------
-ns.perf = {}
+ns.perf = ns.perf or {}
 local clock = debugprofilestop or function() return GetTime() * 1000 end
 function ns:Timed(name, fn, ...)
     local t0 = clock()
@@ -636,7 +693,13 @@ SlashCmdList.WOWFORDUMMIES = function(msg)
             local p = ev[i][2]
             ns:Print(("  %-28s %6d · avg %.3f ms · max %.1f ms · total %.0f ms"):format(ev[i][1], p.n, p.total / p.n, p.max, p.total))
         end
-        if arg == "reset" then wipe(ns.perf); wipe(ns.evPerf); ns:Print("Timings reset.") end
+        local mem = ns:MemoryKB()
+        if mem then ns:Print(("Memory: %.1f MB"):format(mem / 1024)) end
+        local ls = ns.loadScreens
+        if ls and ls.n > 0 then
+            ns:Print(("Loading screens: %d · Forgewise's share avg %.0f ms, max %.0f ms (whole screen avg %.1f s)"):format(ls.n, ls.fw / ls.n, ls.fwMax, ls.total / ls.n / 1000))
+        end
+        if arg == "reset" then wipe(ns.perf); wipe(ns.evPerf); ns.loadScreens = { n = 0, total = 0, fw = 0, fwMax = 0 }; ns:Print("Timings reset.") end
         return
     elseif cmd == "help" then
         ns:Print("/fw — dashboard (loot, wealth, luck, professions, gear, flight paths) · /fw settings — all settings · /fw list — profession list")

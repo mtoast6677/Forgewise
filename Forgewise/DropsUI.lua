@@ -1161,5 +1161,5 @@ UI.tipCache = {}
 ns:On("PLAYER_ENTERING_WORLD", function()
     if UI.tipHooked or not (TooltipDataProcessor and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Unit) then return end
     UI.tipHooked = true
-    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(tt) pcall(onUnitTooltip, tt) end)
+    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(tt) ns:Timed("tip:unit drops", pcall, onUnitTooltip, tt) end)
 end)
