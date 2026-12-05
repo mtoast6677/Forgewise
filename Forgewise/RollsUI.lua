@@ -16,9 +16,9 @@ local ROW_H = ROW_FULL -- 17 in compact mode (Appearance > Compact luck meter)
 local LIST_FULL, LIST_SIMPLE = 74, 30
 local LIST_TOP = LIST_FULL -- header + scope tabs + item search (30 in the simple meter)
 local function simple() return ns.settings.luckSimple ~= false end
-local METRICS = { "vsgroup", "luck", "loot", "winall", "winneed", "wingreed", "need", "avg", "count" }
+local METRICS = { "vsgroup", "luck", "loot", "value", "winall", "winneed", "wingreed", "need", "avg", "count" }
 local METRIC_TITLE = { vsgroup = "You vs group", mmr = "Luck MMR", luck = "Roll luck", loot = "Loot luck", winall = "Win % (all)", winneed = "Win % (Need)",
-    wingreed = "Win % (Greed)", need = "Need vs greed", avg = "Average roll", count = "Rolls" }
+    wingreed = "Win % (Greed)", need = "Need vs greed", avg = "Average roll", count = "Rolls", value = "Loot value" }
 local WIN_FIELD = { winall = "winAll", winneed = "winNeed", wingreed = "winGreed" }
 
 local Th = ns.Theme
@@ -111,6 +111,7 @@ local METRIC_DESC = {
     wingreed = "Contested Greed rolls won, vs fair share",
     avg = "Raw average roll (1-100)",
     count = "How many rolls",
+    value = "What each player looted, at vendor or AH value",
 }
 
 local title = CreateFrame("Button", nil, M, "BackdropTemplate")
@@ -672,19 +673,38 @@ local function pct(p)
     return v .. "%"
 end
 
-local function metricValue(metric, r, maxN, groupAvg)
+-- Short money for meter rows: 1.2k g / 85g / 40s / 12c
+local function shortMoney(c)
+    c = math.floor((c or 0) + 0.5)
+    if c >= 10000000 then return ("%.1fk|cffd4a24cg|r"):format(c / 10000000) end
+    if c >= 10000 then return ("%d|cffd4a24cg|r"):format(math.floor(c / 10000)) end
+    if c >= 100 then return ("%d|cffb0b0b0s|r"):format(math.floor(c / 100)) end
+    return ("%d|cffb87333c|r"):format(c)
+end
+M.ShortMoney = shortMoney
+local function withLoot(text, r)
+    if ns.settings.luckLootValue == false or (r.lootValue or 0) <= 0 then return text end
+    return text .. "  " .. shortMoney(r.lootValue)
+end
+
+local function metricValue(metric, r, maxN, groupAvg, maxV)
     if metric == "mmr" then
         local v, source = ns.MMR and ns.MMR:Get(r.name)
         if not v then return 0.5, "|cff777777--|r", false end
         local frac = math.max(0, math.min(1, (v - 1100) / 800))
         return frac, v .. (source == "seen" and " |cff777777est.|r" or ""), true, frac
     end
+    if metric == "value" then
+        local v = r.lootValue or 0
+        if v <= 0 then return 0, "|cff777777nothing yet|r", false end
+        return v / math.max(1, maxV or v), ns:Money(v, true) .. ((r.lootItems or 0) > 0 and (" |cff999999(%d)|r"):format(r.lootItems) or ""), true
+    end
     if r.empty then return 0, "|cff777777no rolls yet|r", false end
     if metric == "vsgroup" then
-        if not r.overallP then return 0.5, ("|cff777777%d rolls|r"):format(r.n), false end
+        if not r.overallP then return 0.5, withLoot(("|cff777777%d rolls|r"):format(r.n), r), false end
         local pts = math.floor((r.overallP - (groupAvg or 0.5)) * 100 + 0.5)
         local sign = pts > 0 and "+" or (pts < 0 and "-" or "±")
-        return r.overallP, ("%s |cff999999%s%d pts|r"):format(pct(r.overallP), sign, math.abs(pts)), true
+        return r.overallP, withLoot(("%s |cff999999%s%d pts|r"):format(pct(r.overallP), sign, math.abs(pts)), r), true
     end
     if metric == "luck" then
         if not r.rated then return 0.5, ("|cff777777%d rolls|r"):format(r.n), false end
@@ -785,8 +805,8 @@ function M:RenderRows(scope, metric, onlyNames, simp)
     local groupOnly = ns.settings.luckGroupOnly ~= false
     local rows = R:Rows(scope, metric, onlyNames)
     self.filterBtn.t:SetText(group and (groupOnly and (ns.Theme.AC() .. "group|r · everyone") or ("group · " .. ns.Theme.AC() .. "everyone|r")) or "|cff777777solo: everyone|r")
-    local maxN = 1
-    for _, r in ipairs(rows) do if r.n > maxN then maxN = r.n end end
+    local maxN, maxV = 1, 1
+    for _, r in ipairs(rows) do if r.n > maxN then maxN = r.n end; if (r.lootValue or 0) > maxV then maxV = r.lootValue end end
     -- group average overall luck (rated players shown)
     local gSum, gN = 0, 0
     for _, r in ipairs(rows) do if r.overallP then gSum, gN = gSum + r.overallP, gN + 1 end end
@@ -809,9 +829,10 @@ function M:RenderRows(scope, metric, onlyNames, simp)
         row.data = r
         row:SetShown(r ~= nil)
         if r then
-            local frac, valueText, colored, luckP = metricValue(metric, r, maxN, groupAvg)
+            local frac, valueText, colored, luckP = metricValue(metric, r, maxN, groupAvg, maxV)
             local cr, cg, cb = luckColor(luckP or frac)
             if metric == "count" then cr, cg, cb = A[1], A[2], A[3] end
+            if metric == "value" then cr, cg, cb = 0.83, 0.64, 0.30 end
             if metric == "need" then cr, cg, cb = 0.85, 0.45, 0.30 end
             if not colored then cr, cg, cb = 0.35, 0.35, 0.38 end
             row.fill:ClearAllPoints()
@@ -911,6 +932,11 @@ function M:RenderRows(scope, metric, onlyNames, simp)
     elseif totalN > 0 then
         foot = ("%d rolls · group avg %.1f"):format(totalN, 1 + (totalU / totalN) * 99)
         if worst and worst.rollP < 0.25 then foot = foot .. (" · unluckiest: |cffe05555%s|r"):format(worst.name) end
+    end
+    local lootTotal = 0
+    for _, r in ipairs(rows) do lootTotal = lootTotal + (r.lootValue or 0) end
+    if ns.settings.luckLootValue ~= false and lootTotal > 0 and (metric == "vsgroup" or metric == "value") then
+        foot = (foot ~= "" and (foot .. " · ") or "") .. "looted " .. shortMoney(lootTotal)
     end
     footer:SetText(foot)
     local listH = (#rows == 0) and 44 or shown * (ROW_H + 2)
@@ -1101,10 +1127,14 @@ function M:AnnounceLines()
         for _, r in ipairs(rated) do if r.overallP then nP = nP + 1 end end
         local avg = nP > 0 and sum / nP or 0.5
         local function one(r)
-            if not r.overallP then return ("%s: %d roll%s so far, too few to rate"):format(r.name, r.n, r.n == 1 and "" or "s") end
+            if not r.overallP then
+                local lv = (ns.settings.luckLootValue ~= false and (r.lootValue or 0) > 0) and (", looted " .. ns:Money(r.lootValue, true)) or ""
+                return ("%s: %d roll%s so far, too few to rate%s"):format(r.name, r.n, r.n == 1 and "" or "s", lv)
+            end
             local pts = math.floor((r.overallP - avg) * 100 + 0.5)
             local vs = group and nP > 1 and (", %s%d vs group"):format(pts >= 0 and "+" or "-", math.abs(pts)) or ""
-            return ("%s: %s luck, %s (avg roll %.1f over %d%s)"):format(r.name, pct(r.overallP), (R:Label(r.overallP)) or "", r.avg100 or 0, r.n, vs)
+            local lv = (ns.settings.luckLootValue ~= false and (r.lootValue or 0) > 0) and (", looted " .. ns:Money(r.lootValue, true)) or ""
+            return ("%s: %s luck, %s (avg roll %.1f over %d%s)%s"):format(r.name, pct(r.overallP), (R:Label(r.overallP)) or "", r.avg100 or 0, r.n, vs, lv)
         end
         if not group then
             local r = rated[1]

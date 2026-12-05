@@ -70,6 +70,7 @@ function R:Summary(s)
     out.lootRolls = out.needRolls + out.greedRolls
     out.needShare = out.lootRolls > 0 and out.needRolls / out.lootRolls or nil
     out.uncontested, out.outranked = s.uncontested, s.outranked
+    out.lootValue, out.lootItems = s.lootValue or 0, s.lootItems or 0
     -- win rate in contested rolls: overall and per kind, with fair share and luck percentile
     local function rate(wins, contests, exp, var)
         if (contests or 0) == 0 then return nil end
@@ -472,6 +473,17 @@ local function buildPatterns()
     end
     P.won = toPattern(LOOT_ROLL_WON or "%s won: %s")
     P.youWon = toPattern(LOOT_ROLL_YOU_WON or "You won: %s")
+    -- who got what (loot value per player): multiple-item forms first
+    P.got = {}
+    for _, e in ipairs({
+        { LOOT_ITEM_SELF_MULTIPLE or "You receive loot: %sx%d.", true },
+        { LOOT_ITEM_SELF or "You receive loot: %s.", true },
+        { LOOT_ITEM_MULTIPLE or "%s receives loot: %sx%d.", false },
+        { LOOT_ITEM or "%s receives loot: %s.", false },
+    }) do
+        local pat = toPattern(e[1])
+        if pat then table.insert(P.got, { pat, e[2] }) end
+    end
 end
 R.ToPattern = toPattern
 
@@ -509,8 +521,54 @@ local function tailKind(word)
     return "greed"
 end
 
+-- Value of one looted item: the higher of its vendor price and its AH value (after cut).
+function R:ItemValue(link, qty)
+    local id = link and tonumber(link:match("item:(%d+)"))
+    if not id or not ns.Drops then return nil end
+    local ah, vendor, it = ns.Drops:Values(id)
+    if not (it and (it.live or (ns.DropData and ns.DropData.item[id]))) and not ah then return nil end -- not loaded yet
+    return math.max(ah or 0, vendor or 0) * (qty or 1)
+end
+
+local function addLootValue(name, link, qty, tries)
+    local v = R:ItemValue(link, qty)
+    if not v then
+        if (tries or 0) < 3 and C_Timer then C_Timer.After(1, function() addLootValue(name, link, qty, (tries or 0) + 1) end) end
+        return
+    end
+    for _, scope in ipairs(allScopes()) do
+        local st = statsFor(scope, name)
+        st.lootValue = (st.lootValue or 0) + v
+        st.lootItems = (st.lootItems or 0) + (qty or 1)
+        remember(st, name)
+    end
+    R:Changed()
+end
+R.AddLootValue = addLootValue
+
+-- "X receives loot: [item]x2." -> loot value for X. Returns true when the line was one.
+function R:OnReceived(msg)
+    if not P.got then return false end
+    for _, pk in ipairs(P.got) do
+        local a, b, c = msg:match(pk[1])
+        if a then
+            local who, link, qty
+            if pk[2] then link, qty = a, b else who, link, qty = a, b, c end
+            if pk[2] then who = UnitName("player") end
+            -- format argument order can differ: the link is whichever capture has |H
+            if who and who:find("|H", 1, true) then who, link = link, who end
+            if not (link and link:find("|Hitem:", 1, true)) then return false end
+            who = normName(who and who:gsub("%s*%+.*$", ""))
+            if who then addLootValue(who, link, tonumber(qty) or 1) end
+            return true
+        end
+    end
+    return false
+end
+
 function R:OnLoot(msg)
     if not readable(msg) or not P.rolled then return end
+    if ns.settings.luckLootValue ~= false and R:OnReceived(msg) then return true end
     for _, pk in ipairs(P.rolled) do
         local a, b, c = msg:match(pk[1])
         if a then
@@ -813,7 +871,7 @@ function R:Rows(scopeName, metric, onlyNames)
     local rows = {}
     for name, s in pairs(R:Scope(scopeName)) do
         local sum = R:Summary(s)
-        if (sum.n > 0 or sum.contests > 0) and (not onlyNames or R:GroupUnit(onlyNames, name)) then
+        if (sum.n > 0 or sum.contests > 0 or (sum.lootValue or 0) > 0) and (not onlyNames or R:GroupUnit(onlyNames, name)) then
             sum.name, sum.stats = name, s
             table.insert(rows, sum)
         end
@@ -844,6 +902,7 @@ function R:Rows(scopeName, metric, onlyNames)
         winneed = function(r) return r.winNeed and -r.winNeed.rate or 1 end,
         wingreed = function(r) return r.winGreed and -r.winGreed.rate or 1 end,
         count = function(r) return -(r.n or 0) end,
+        value = function(r) return -(r.lootValue or 0) end,    -- most loot value first
     })[metric or "luck"]
     table.sort(rows, function(a, b)
         if (a.empty or false) ~= (b.empty or false) then return not a.empty end
