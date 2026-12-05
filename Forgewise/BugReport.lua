@@ -79,6 +79,11 @@ function BR:Build(description)
     if ns.FX and ns.FX.lastError then errs = { unpack(errs) }; errs[#errs + 1] = "effects: " .. ns.FX.lastError end
     lines[#lines + 1] = "- Errors this session: " .. (#errs == 0 and "none" or "")
     for _, e in ipairs(errs) do lines[#lines + 1] = "  - `" .. e .. "`" end
+    local diag = ns.DropsUI and ns.DropsUI.DiagLines and ns.DropsUI.DiagLines() or {}
+    if #diag > 0 then
+        lines[#lines + 1] = "- Recent dungeon targets (drop lookup):"
+        for _, l in ipairs(diag) do lines[#lines + 1] = "  - " .. l end
+    end
     return table.concat(lines, "\n")
 end
 

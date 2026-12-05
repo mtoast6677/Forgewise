@@ -803,7 +803,11 @@ local function buildButton()
         ns.settings.dropButtonPos = { p, rp, x, y }
     end)
     B:SetScript("OnClick", function(_, btn)
-        if btn == "RightButton" then UI:ToggleSearch(true) else UI:Toggle() end
+        if btn == "RightButton" then UI:ToggleSearch(true)
+        elseif B.unknown then
+            ns:Print("The game hides which mob this is inside dungeons, so here's everything you've looted this run. Loot a corpse to see what that mob drops.")
+            UI:OpenTab("session")
+        else UI:Toggle() end
     end)
     B:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -833,19 +837,84 @@ function UI:PlaceButton()
     UI:UpdateButton()
 end
 
+-- Does the target look like a mob, even when the game hides who it is? (dungeons)
+local function hiddenMob(unit)
+    local okE, exists = pcall(UnitExists, unit)
+    if not okE then return false end
+    local secret = issecretvalue and issecretvalue(exists)
+    if not secret and not exists then return false end
+    local okP, isPlayer = pcall(UnitIsPlayer, unit)
+    if okP and not (issecretvalue and issecretvalue(isPlayer)) and isPlayer then return false end
+    return true
+end
+
 function UI:UpdateButton()
     if not B then return end
     local on = ns.settings.dropLookup ~= false and ns.settings.dropButton ~= false
+    B.unknown = nil
     if on and ns.settings.dropButtonAttach ~= false then
         -- D.NPCForUnit copes with dungeon "secret" values; anything else that errors means "no button"
         local ok, npc = pcall(D.NPCForUnit, "target")
-        on = ok and npc ~= nil
+        if ok and npc then
+            on = true
+        else
+            -- inside a dungeon the game can hide which mob you're targeting: still show the
+            -- button, and open this run's loot instead of one mob's drops
+            local inInst = IsInInstance and IsInInstance()
+            on = (inInst and hiddenMob("target")) and true or false
+            B.unknown = on or nil
+        end
     end
+    if B.icon then B.icon:SetDesaturated(B.unknown and true or false) end
     if on then B:Show() else B:Hide() end
 end
 
+-- Automatic dungeon check: what the game let us read about the last few targets, saved
+-- (ForgewiseDB.dropDiag) so a bug report or /fw dropcheck can show it later.
+local function snap(f, ...)
+    if not f then return "missing" end
+    local ok, v = pcall(f, ...)
+    if not ok then return "error" end
+    if v == nil then return "nil" end
+    if issecretvalue and issecretvalue(v) then return "secret" end
+    return (type(v) == "string" and v ~= "") and "ok" or tostring(v)
+end
+function UI:RecordDiag()
+    if not ns.db then return end
+    local inInst = IsInInstance and IsInInstance()
+    if not inInst then return end
+    local okE, exists = pcall(UnitExists, "target")
+    if okE and not (issecretvalue and issecretvalue(exists)) and not exists then return end
+    local ok, npc = pcall(D.NPCForUnit, "target")
+    local d = ns.db.dropDiag or {}
+    ns.db.dropDiag = d
+    local inst = GetInstanceInfo and select(1, GetInstanceInfo()) or "?"
+    table.insert(d, 1, {
+        t = time and time() or 0, v = ns.version, inst = (issecretvalue and issecretvalue(inst)) and "secret" or inst,
+        exists = snap(UnitExists, "target"), player = snap(UnitIsPlayer, "target"), guid = snap(UnitGUID, "target"),
+        name = snap(UnitName, "target"), level = snap(UnitLevel, "target"),
+        tip = D.TooltipName and (D.TooltipName("target") and "ok" or "no") or "missing",
+        result = ok and (npc or "none") or "error", button = (B and B:IsShown()) and (B.unknown and "shown (unknown mob)" or "shown") or "hidden",
+    })
+    for i = #d, 9, -1 do d[i] = nil end
+end
+UI.DiagLines = function()
+    local out = {}
+    for i, e in ipairs((ns.db and ns.db.dropDiag) or {}) do
+        if i > 5 then break end
+        out[#out + 1] = ("%s · exists %s, guid %s, name %s, level %s, tooltip %s -> %s, button %s"):format(
+            tostring(e.inst), tostring(e.exists), tostring(e.guid), tostring(e.name), tostring(e.level), tostring(e.tip), tostring(e.result), tostring(e.button))
+    end
+    return out
+end
+
 -- target details can arrive a moment after the target changes (dungeons especially)
-local function recheck() UI:UpdateButton() end
+local diagAt = 0
+local function recheck()
+    UI:UpdateButton()
+    local now = GetTime and GetTime() or 0
+    if now - diagAt > 2 then diagAt = now; pcall(UI.RecordDiag, UI) end
+end
 ns:On("UNIT_NAME_UPDATE", function(unit) if unit == "target" then recheck() end end)
 ns:On("PLAYER_TARGET_CHANGED", function() C_Timer.After(0.3, recheck) end)
 
@@ -874,7 +943,8 @@ function UI:Diagnose()
             local okN, name = pcall(UnitName, unit); local okL, level = pcall(UnitLevel, unit)
             print("    Name: " .. call(UnitName, unit) .. " · level: " .. call(UnitLevel, unit) .. " · classification: " .. call(UnitClassification, unit)
                 .. "  ->  by name: " .. tostring(D.NPCByName(okN and name or nil, okL and level or nil)))
-            print("    Creature type: " .. call(UnitCreatureType, unit) .. " · can attack: " .. call(UnitCanAttack, "player", unit))
+            print("    Creature type: " .. call(UnitCreatureType, unit) .. " · can attack: " .. call(UnitCanAttack, "player", unit)
+                .. " · tooltip name: " .. tostring(D.TooltipName and D.TooltipName(unit) or "not readable"))
             local ok, npc = pcall(D.NPCForUnit, unit)
             print("    Result: " .. (ok and (npc and ("NPC " .. npc .. ((D:Classic(npc) or {}).name and (" (" .. D:Classic(npc).name .. ")") or "")) or "not found") or ("error: " .. tostring(npc))))
         end
@@ -882,6 +952,11 @@ function UI:Diagnose()
     local tfShown = TargetFrame and TargetFrame.IsShown and TargetFrame:IsShown()
     print("  Button: " .. ((B and B:IsShown()) and "shown" or "hidden") .. " · attached to target frame: " .. tostring(ns.settings.dropButtonAttach ~= false)
         .. " · target frame shown: " .. tostring(tfShown) .. " · lookup on: " .. tostring(ns.settings.dropLookup ~= false) .. " · button on: " .. tostring(ns.settings.dropButton ~= false))
+    local hist = UI.DiagLines()
+    if #hist > 0 then
+        print("  Recent dungeon targets:")
+        for _, l in ipairs(hist) do print("    " .. l) end
+    end
 end
 
 ns:WhenReady(function() UI:PlaceButton() end)

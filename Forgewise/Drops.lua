@@ -383,7 +383,24 @@ function D.NPCForUnit(unit)
     if okp and readable(isPlayer) and isPlayer then return nil end
     local okn, name = pcall(UnitName, unit)
     local okl, level = pcall(UnitLevel, unit)
-    return D.NPCByName(okn and name or nil, okl and level or nil)
+    level = okl and level or nil
+    local id2 = D.NPCByName(okn and name or nil, level)
+    if id2 then return id2 end
+    -- last try: the unit's tooltip text (sometimes readable when UnitName isn't)
+    local tn = D.TooltipName(unit)
+    return tn and D.NPCByName(tn, level) or nil
+end
+
+-- The first tooltip line for a unit, if the game lets us read it.
+function D.TooltipName(unit)
+    if not (C_TooltipInfo and C_TooltipInfo.GetUnit) then return nil end
+    local ok, data = pcall(C_TooltipInfo.GetUnit, unit)
+    if not ok or type(data) ~= "table" or (issecretvalue and issecretvalue(data)) then return nil end
+    local lines = data.lines
+    if type(lines) ~= "table" or (issecretvalue and issecretvalue(lines)) then return nil end
+    local l1 = lines[1]
+    local t = type(l1) == "table" and l1.leftText
+    if type(t) == "string" and not (issecretvalue and issecretvalue(t)) and t ~= "" then return t end
 end
 
 local function moneyFromText(s)
