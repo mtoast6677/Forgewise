@@ -36,6 +36,7 @@ local TABS = {
     { key = "once", label = "One-time", setting = "dropOneTimeTab" },
     { key = "session", label = "Session", setting = "dropSessionTab" },
     { key = "life", label = "Lifetime", setting = "lifetimeLoot" },
+    { key = "dungeon", label = "Dungeon", setting = "dropDungeonTab", when = function() return UI.DungeonLoot() ~= nil end },
 }
 local TAB_BY_KEY = {}
 for _, t in ipairs(TABS) do TAB_BY_KEY[t.key] = t end
@@ -44,7 +45,10 @@ local BOX_LABELS = {
     life = { "AH value", "Vendor value", "Coins" },
 }
 
-local function tabOn(t) return not t.setting or ns.settings[t.setting] ~= false end
+local function tabOn(t)
+    if t.when and not t.when() then return false end
+    return not t.setting or ns.settings[t.setting] ~= false
+end
 
 local function build()
     F = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
@@ -355,6 +359,8 @@ function UI:Refresh()
         UI:RenderSession(items)
     elseif UI.tab == "life" then
         UI:RenderLife(items)
+    elseif UI.tab == "dungeon" then
+        UI:RenderDungeon(items)
     else
         UI:RenderNPC(items)
     end
@@ -466,6 +472,90 @@ function UI:RenderNPC(items)
     end
     local tip = UI.tab == "drops" and ("  ·  sorted by " .. (UI.sortBy == "chance" and "chance" or "value") .. " (right-click to switch)") or ""
     F.foot:SetText(coins .. tip)
+end
+
+-- The dungeon you're in: its name and loot table (bosses + exclusive trash), or nil.
+local parsedLoot = {}
+function UI.DungeonLoot()
+    if not (ns.InstanceLoot and ns.InstanceMobs and GetInstanceInfo) then return nil end
+    local inInst = IsInInstance and IsInInstance()
+    if not inInst then return nil end
+    local ok, name, _, _, _, _, _, _, mapID = pcall(GetInstanceInfo)
+    if not ok then return nil end
+    local readable = function(v) return v ~= nil and not (issecretvalue and issecretvalue(v)) end
+    local key = readable(mapID) and ns.InstanceLoot[mapID] and mapID
+    if not key and readable(name) then
+        for id, e in pairs(ns.InstanceMobs) do if e[1] == name then key = id; break end end
+    end
+    if not key or not ns.InstanceLoot[key] then return nil end
+    local L = parsedLoot[key]
+    if not L then
+        local raw = ns.InstanceLoot[key]
+        L = { map = key, name = ns.InstanceMobs[key] and ns.InstanceMobs[key][1] or tostring(name), bosses = {}, trash = {}, mobs = {} }
+        for npc, list in (raw.b or ""):gmatch("(%d+)=([^;]+)") do
+            local b = { npc = tonumber(npc), items = {} }
+            for id, pct in list:gmatch("(%d+)@([%d%.]+)") do b.items[#b.items + 1] = { id = tonumber(id), p = tonumber(pct) / 100 } end
+            L.bosses[#L.bosses + 1] = b
+        end
+        for id, pct in (raw.t or ""):gmatch("(%d+)@([%d%.]+)") do L.trash[#L.trash + 1] = { id = tonumber(id), p = tonumber(pct) / 100 } end
+        for id in (ns.InstanceMobs[key] and ns.InstanceMobs[key][2] or ""):gmatch("(%d+):%d+:%d+") do L.mobs[tonumber(id)] = true end
+        parsedLoot[key] = L
+    end
+    return L
+end
+
+local function dungeonItemRow(id, p)
+    local it = D:Item(id)
+    local mark, why = interest(id)
+    local value = D:Values(id)
+    return { id = id, name = it.name, color = { QC(it.quality) }, icon = C_Item.GetItemIconByID and C_Item.GetItemIconByID(id),
+        chance = p and pctText(p) or "", mark = mark, why = why, value = (value and value > 0) and money(value, true) or "",
+        dchance = p, forever = not p or nil }
+end
+
+function UI:RenderDungeon(items)
+    local L = UI.DungeonLoot()
+    if F.cand then F.cand:Hide() end
+    for _, b in ipairs(F.boxes) do b.value:SetText("--") end
+    F.foot:SetText("Click a boss for its full loot · Alt-click for Wowhead")
+    if not L then F.title:SetText("Not in a dungeon"); F.sub:SetText(""); F.empty:SetText("Enter a dungeon or raid to see its bosses and drops."); return end
+    F.title:SetText(L.name)
+    F.sub:SetText(("%d bosses · %d drops only found here"):format(#L.bosses, #L.trash))
+    local seen = {}
+    if #L.bosses > 0 then
+        items[#items + 1] = { header = true, name = "Bosses", chance = "chance" }
+        for _, b in ipairs(L.bosses) do
+            local c = D:Classic(b.npc)
+            local lvl = c and c.lo and (" |cff999999" .. c.lo .. "|r") or ""
+            items[#items + 1] = { npc = b.npc, name = ((c and c.name) or ("NPC " .. b.npc)) .. lvl, color = { 1, 0.82, 0.25 },
+                icon = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull", chance = "", value = "loot ›", boss = true }
+            for _, e in ipairs(b.items) do items[#items + 1] = dungeonItemRow(e.id, e.p); seen[e.id] = true end
+        end
+    end
+    if #L.trash > 0 then
+        items[#items + 1] = { header = true, name = "Trash drops only found here", chance = "per kill" }
+        for _, e in ipairs(L.trash) do items[#items + 1] = dungeonItemRow(e.id, e.p); seen[e.id] = true end
+    end
+    -- WoW Forever's own additions, from corpses you (and shared players) looted here
+    local forever = {}
+    local store = ns.LootLog and ns.LootLog.Store and ns.LootLog:Store()
+    for npc in pairs(L.mobs) do
+        local m = store and store.mobs and store.mobs[npc]
+        for id in pairs((m and m.i) or {}) do
+            if not seen[id] and not (ns.DropData and ns.DropData.item[id]) then
+                local it = D:Item(id)
+                if (it.quality or 0) >= 3 or ((it.quality or 0) == 2 and it.bind == 1) then forever[id] = true end
+            end
+        end
+    end
+    local fl = {}
+    for id in pairs(forever) do fl[#fl + 1] = id end
+    table.sort(fl)
+    if #fl > 0 then
+        items[#items + 1] = { header = true, name = "New in Forever (seen here)", chance = "" }
+        for _, id in ipairs(fl) do items[#items + 1] = dungeonItemRow(id, nil) end
+    end
+    if #items == 0 then F.empty:SetText("No boss or dungeon-only loot known for " .. L.name .. ".") end
 end
 
 function UI:RenderSearch(items)
@@ -660,6 +750,8 @@ function UI:RowTooltip(r)
             if x.vendor and x.vendor > 0 then GameTooltip:AddDoubleLine("Vendor", money(x.vendor, true), 0.8, 0.8, 0.8, 1, 1, 1) end
             if (x.mult or 1) > 1.05 then GameTooltip:AddDoubleLine("Usual stack", ("%.1f"):format(x.mult), 0.8, 0.8, 0.8, 1, 1, 1) end
         end
+        if d.dchance then GameTooltip:AddLine(" "); GameTooltip:AddDoubleLine((ns.Theme.AC() .. "Drop chance|r"), pctText(d.dchance)) end
+        if d.forever then GameTooltip:AddLine("New in Forever (not in classic data). Seen dropping in this dungeon.", 0.35, 1, 0.45, true) end
         if d.why then GameTooltip:AddLine(d.why, 0.4, 1, 0.4) end
         GameTooltip:AddLine("Ctrl-click: who else drops this  ·  Alt-click: Wowhead", 0.55, 0.55, 0.6)
         GameTooltip:Show()
@@ -853,8 +945,12 @@ local function buildButton()
         elseif B.cands then
             if F and F:IsShown() and UI.cands then F:Hide() else UI:ShowCandidates(B.cands) end
         elseif B.unknown then
-            ns:Print("The game hides which mob this is inside dungeons, so here's everything you've looted this run. Loot a corpse to see what that mob drops.")
-            UI:OpenTab("session")
+            if UI.DungeonLoot() and ns.settings.dropDungeonTab ~= false then
+                UI:OpenTab("dungeon")
+            else
+                ns:Print("The game hides which mob this is inside dungeons, so here's everything you've looted this run. Loot a corpse to see what that mob drops.")
+                UI:OpenTab("session")
+            end
         else UI:Toggle() end
     end)
     B:SetScript("OnEnter", function(self)

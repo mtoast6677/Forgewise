@@ -1,7 +1,7 @@
 -- Forgewise: core (namespace, events, saved variables, helpers)
 local ADDON, ns = ...
 ns.name = ADDON
-ns.version = "1.0.33"
+ns.version = "1.0.34"
 ns.PATH = "Interface\\AddOns\\" .. ADDON .. "\\"   -- works whatever the folder is called
 ns.ICON = ns.PATH .. "Media\\Icon"   -- 64x64, round, for small spots (minimap, addon list)
 ns.LOGO = ns.PATH .. "Media\\Logo"   -- 256x256 ringed logo
@@ -142,6 +142,7 @@ ns.defaults = {
     dropQuestTab = true,      -- quest items (off = hidden entirely)
     dropOneTimeTab = true,    -- one-time drops, e.g. quest starters (off = hidden entirely)
     dropSessionTab = true,    -- loot tracker
+    dropDungeonTab = true,    -- Dungeon tab: bosses and dungeon-only drops (in instances)
     dropHighlight = true,     -- mark upgrades, recipe reagents, tracked items
     dropTooltip = true,       -- value per kill + worth-killing rating on mob tooltips
     dropBlend = false,        -- blend your own (and shared) loot into drop rates; off = bundled data only
@@ -397,6 +398,9 @@ SlashCmdList.WOWFORDUMMIES = function(msg)
     elseif cmd == "dropcheck" then
         if ns.DropsUI and ns.DropsUI.Diagnose then ns.DropsUI:Diagnose() end
         return
+    elseif cmd == "dungeon" or cmd == "dungeons" then
+        if ns.DropsUI.DungeonLoot() then ns.DropsUI:OpenTab("dungeon")
+        else ns:Print("You're not in a dungeon or raid Forgewise knows. The Dungeon tab appears in the drop window when you're inside one.") end
     elseif cmd == "drops" or cmd == "drop" then
         if arg and arg ~= "" then
             ns.DropsUI:ToggleSearch(true)
