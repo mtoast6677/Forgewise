@@ -1,7 +1,7 @@
 -- Forgewise: core (namespace, events, saved variables, helpers)
 local ADDON, ns = ...
 ns.name = ADDON
-ns.version = "1.0.27"
+ns.version = "1.0.28"
 ns.PATH = "Interface\\AddOns\\" .. ADDON .. "\\"   -- works whatever the folder is called
 ns.ICON = ns.PATH .. "Media\\Icon"   -- 64x64, round, for small spots (minimap, addon list)
 ns.LOGO = ns.PATH .. "Media\\Logo"   -- 256x256 ringed logo
@@ -428,6 +428,7 @@ SlashCmdList.WOWFORDUMMIES = function(msg)
         local sub, which = (arg or ""):match("^(%S*)%s*(%S*)")
         if sub == "test" and (which == "jackpot" or which == "tier1") then ns.LootSounds:Test("tier1")
         elseif sub == "test" then ns.LootSounds:Test(which)
+        elseif sub == "sim" or sub == "simulate" then ns.LootSounds:Simulate(which ~= "" and which or "epic")
         elseif sub == "help" or sub == "custom" then ns.Setup:OpenSoundGuide()
         elseif sub == "epic" then s.dropSoundEpic = not (s.dropSoundEpic ~= false); ns:Print("Epic BoE drop sound:", tostring(s.dropSoundEpic))
         elseif sub == "rare" then s.dropSoundRare = not (s.dropSoundRare ~= false); ns:Print("Rare BoE drop sound:", tostring(s.dropSoundRare))

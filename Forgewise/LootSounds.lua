@@ -379,6 +379,23 @@ function LS:Jackpot(link, why, value, extra)
     FX:After(BUILD + 6.4, function() if myRun == run then LS:EndJackpot(1.2) end end)
 end
 
+-- Drop simulator (Loot sounds page, /fw sounds sim rare|epic|tier1): the whole show a
+-- real drop gets with your current settings: sound, popup, screen glow and sparks.
+LS.SIM_ITEMS = {
+    rare = "|cff0070dd|Hitem:1482::::::::60:::::::|h[Shadowfang]|h|r",
+    epic = "|cffa335ee|Hitem:7960::::::::60:::::::|h[Truesilver Champion]|h|r",
+}
+function LS:Simulate(tier)
+    if tier == "tier1" or tier == "jackpot" then return LS:TestJackpot() end
+    tier = (tier == "rare") and "rare" or "epic"
+    if ns.settings.dropSounds ~= false then LS:Play(tier) end
+    if ns.settings.dropToast == false then
+        ns:Print("Drop popup is off (Settings > Loot sounds), so the simulated drop only played its sound.")
+        return
+    end
+    LS:Toast(tier, LS.SIM_ITEMS[tier], (tier == "epic" and "Epic drop!" or "Rare drop!") .. " |cff999999(test)|r")
+end
+
 -- /fw fx jackpot: a pretend drop of the most wanted world epic.
 function LS:TestJackpot()
     local link = "|cffa335ee|Hitem:20632::::::::60:::::::|h[Mindtear Band]|h|r"

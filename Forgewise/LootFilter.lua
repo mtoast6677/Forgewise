@@ -271,6 +271,7 @@ local function build()
     F:SetSize(520, 660)
     F:SetPoint("CENTER", 0, 40)
     F:SetFrameStrata("DIALOG")
+    F:SetToplevel(true)   -- clicking a window brings it to the front
     F:SetMovable(true); F:EnableMouse(true); F:RegisterForDrag("LeftButton")
     F:SetScript("OnDragStart", F.StartMoving); F:SetScript("OnDragStop", F.StopMovingOrSizing)
     F:SetClampedToScreen(true)
@@ -458,7 +459,16 @@ function LF:Toggle()
     if not F then build() end
     if F:IsShown() then F:Hide() else F:Show(); LF:Refresh() end
 end
-function LF:Open() if not F then build() end; F:Show(); LF:Refresh() end
+function LF:Open()
+    if not F then build() end
+    -- open in front of the hub / setup windows it's usually opened from
+    local top = 0
+    for _, w in ipairs({ _G.WoWForDummiesHub or false, (ns.Setup and ns.Setup.frame) or false }) do
+        if w and w.IsShown and w:IsShown() and w.GetFrameLevel and w:GetFrameStrata() == F:GetFrameStrata() then top = math.max(top, w:GetFrameLevel() or 0) end
+    end
+    if top > 0 then F:SetFrameLevel(top + 20) end
+    F:Show(); F:Raise(); LF:Refresh()
+end
 
 -- shift-click an item while the box has focus
 local function onInsertLink(link)

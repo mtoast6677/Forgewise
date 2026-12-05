@@ -418,10 +418,13 @@ PAGES = {
               { t = "actions", buttons = {
                   { "Loot filter", function() if ns.LootFilter then ns.LootFilter:Open() end end, true },
                   { "Change sounds", function() Hub:Hide(); if ns.Setup then ns.Setup:OpenPage("lootsounds") end end },
-                  { "Test epic", function() if LS then LS:Preview(LS:Selected("epic")) end end },
-                  { "Test rare", function() if LS then LS:Preview(LS:Selected("rare")) end end },
-                  { "Test tier 1", function() if LS then LS:TestJackpot() end end },
                   { "Use your own sounds", function() if ns.Setup then ns.Setup:OpenSoundGuide() end end },
+              } },
+              { t = "text", text = "Simulate a drop: the full sound, popup and animation you'd get with your settings." },
+              { t = "actions", buttons = {
+                  { "Simulate rare drop", function() if LS then LS:Simulate("rare") end end },
+                  { "Simulate epic drop", function() if LS then LS:Simulate("epic") end end },
+                  { "Simulate tier 1 drop", function() if LS then LS:Simulate("tier1") end end },
               } },
           }
           if LS then

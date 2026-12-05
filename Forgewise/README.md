@@ -187,7 +187,7 @@ Prices are cached until Auctionator's data changes, and gear comparisons until y
 ## Loot drop sounds (v0.14)
 - A sound plays the moment an epic or rare Bind on Equip item drops (loot window or group roll), once per item.
 - Pick each tier's sound in a dropdown (`/fw setup` > Loot sounds). The choices are three original epic sounds (Radiant Bell, Temple Gong, Starfall), three rare ones (Silver Clink, Crystal Chime, Coin Toss), a few WoW sounds, or your own files (`epic.ogg`, `rare.ogg`, `custom1.ogg`, `custom2.ogg`). Add your own `Sounds/epic.ogg` and `Sounds/rare.ogg` to replace them. `Sounds/README.txt` explains how to take them from a NeverSink/FilterBlade Path of Exile loot filter. Fully restart WoW after adding files.
-- `/fw sounds` toggles all drop sounds, `/fw sounds epic|rare` toggles one tier, and `/fw sounds test epic|rare` plays one. They're also in `/fw setup` under Loot sounds.
+- `/fw sounds` toggles all drop sounds, `/fw sounds epic|rare` toggles one tier, and `/fw sounds test epic|rare` plays one. **Simulate rare / epic / tier 1 drop** (Settings → Loot sounds) or `/fw sounds sim rare|epic|tier1` plays the whole thing a real drop gets with your settings: sound, popup, glow and sparks. They're also in `/fw setup` under Loot sounds.
 
 ## Lookup drops (v0.17)
 - **Bag button** on your target's portrait, or anywhere on screen if you set it to free. Click it for your target's drops, or right-click to search which mobs drop an item. `/drops` and `/drops <item name>` do the same.

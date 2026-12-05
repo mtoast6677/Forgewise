@@ -993,6 +993,7 @@ local function previewsOn() return draft and draft.setupPreviews ~= false end
 
 local function build()
     F = CreateFrame("Frame", nil, UIParent, "BackdropTemplate"); Th:Window(F)
+    S.frame = F
     F:SetSize(W_FULL, H)
     F:SetPoint("CENTER")
     F:SetFrameStrata("DIALOG")
