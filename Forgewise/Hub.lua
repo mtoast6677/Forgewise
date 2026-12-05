@@ -408,6 +408,12 @@ PAGES = {
               desc = "Only loot rolls that matter move Luck MMR: gear that's an upgrade for one of your specs (at any level), and Bind on Equip items worth at least this at the Auction House (with no AH price, BoE blues and purples count). /random rolls and everyday loot still count toward luck % and stats.",
               values = { 50000, 100000, 200000, 500000, 1000000, 2000000 },
               fmt = function(v) return ns:Money(v, true) end }
+          items[#items + 1] = { t = "header", text = "Clear luck and loot" }
+          items[#items + 1] = { t = "text", text = "The meter's reset only clears the current session. Clear bigger totals here (asks first)." }
+          items[#items + 1] = { t = "actions", buttons = {
+              { "Clear this character", function() if ns.LuckMeter then ns.LuckMeter:AskWipe("character", _G.WoWForDummiesHub) end end },
+              { "Clear all characters", function() if ns.LuckMeter then ns.LuckMeter:AskWipe("lifetime", _G.WoWForDummiesHub) end end },
+          } }
           return items
       end },
     { key = "lootsounds", section = "settings", title = "Loot sounds", icon = "Interface\\Icons\\INV_Misc_Bell_01",

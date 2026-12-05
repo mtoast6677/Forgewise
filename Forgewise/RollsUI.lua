@@ -269,20 +269,16 @@ local function wipeScope(what)
     R:ResetSession()   -- the session is part of every larger total, so it goes too
     R:Changed()
 end
-function M:AskReset()
-    local scope = simple() and "dungeon" or (ns.settings.luckScope or "dungeon")
-    local label = R:SessionLabel()
-    local opts
-    if scope == "character" then
-        confirm.text:SetText(("Clear all luck and loot for |cffffffff%s|r?\nThis can't be undone."):format(UnitName("player") or "this character"))
-        opts = { { "Clear character", "character" }, { "Just " .. label, "dungeon" }, { "Cancel" } }
-    elseif scope == "lifetime" then
-        confirm.text:SetText("Clear luck and loot for |cffffffffall characters|r, including Luck MMR?\nThis can't be undone.")
-        opts = { { "Clear all", "lifetime" }, { "Just " .. label, "dungeon" }, { "Cancel" } }
-    else
-        confirm.text:SetText(("Clear this session's luck and loot (|cffffffff%s|r)?\nCharacter and all-character totals are kept."):format(label))
-        opts = { { "Clear session", "dungeon" }, { "Cancel" } }
-    end
+-- Generic confirm box on the meter (or the screen centre when the meter is hidden).
+-- opts = { { label, fn }, ..., { "Cancel" } }
+function M:Confirm(text, opts, anchor)
+    confirm:SetParent(anchor or (M:IsShown() and M) or UIParent)
+    confirm:ClearAllPoints()
+    if anchor then confirm:SetPoint("CENTER", anchor, "CENTER", 0, 0)
+    elseif M:IsShown() then confirm:SetPoint("TOP", M, "TOP", 0, -26)
+    else confirm:SetPoint("CENTER", UIParent, "CENTER", 0, 80) end
+    confirm:SetFrameStrata("FULLSCREEN_DIALOG")
+    confirm.text:SetText(text)
     local n = #opts
     local w = (confirm:GetWidth() - 12 - (n - 1) * 4) / n
     for i, b in ipairs(confirm.btns) do
@@ -292,27 +288,46 @@ function M:AskReset()
             b.t:SetText(o[1]); b:SetWidth(w)
             b:ClearAllPoints(); b:SetPoint("BOTTOMLEFT", 6 + (i - 1) * (w + 4), 8)
             b:SetActive(i == 1)
-            b:SetScript("OnClick", function()
-                confirm:Hide()
-                if not o[2] then return end
-                wipeScope(o[2])
-                local msg = ({ dungeon = ("Cleared this session's luck and loot (%s)."):format(label),
-                    character = "Cleared this character's luck and loot.",
-                    lifetime = "Cleared luck and loot for all characters." })[o[2]]
-                ns:Print(msg)
-                M:Render()
-            end)
+            b:SetScript("OnClick", function() confirm:Hide(); if o[2] then o[2]() end end)
         end
     end
     confirm:SetHeight((confirm.text:GetStringHeight() or 28) + 48)
     confirm:Show(); confirm:Raise()
 end
-M:HookScript("OnHide", function() confirm:Hide() end)
+
+-- meter reset: only ever the current instance/session
+function M:AskReset()
+    local label = R:SessionLabel()
+    M:Confirm(("Clear this session's luck and loot (|cffffffff%s|r)?\nCharacter and all-character totals are kept. Clear those in Settings > Roll luck."):format(label), {
+        { "Clear session", function()
+            wipeScope("dungeon")
+            ns:Print(("Cleared this session's luck and loot (%s)."):format(label))
+            M:Render()
+        end },
+        { "Cancel" },
+    })
+end
+
+-- Settings > Roll luck: clear this character's or every character's luck and loot
+function M:AskWipe(what, anchor)
+    if what == "character" then
+        M:Confirm(("Clear all luck and loot for |cffffffff%s|r?\nThis can't be undone."):format(UnitName("player") or "this character"), {
+            { "Clear character", function() wipeScope("character"); ns:Print("Cleared this character's luck and loot."); if M:IsShown() then M:Render() end end },
+            { "Cancel" },
+        }, anchor)
+    else
+        M:Confirm("Clear luck and loot for |cffffffffall characters|r, including Luck MMR?\nThis can't be undone.", {
+            { "Clear all", function() wipeScope("lifetime"); ns:Print("Cleared luck and loot for all characters."); if M:IsShown() then M:Render() end end },
+            { "Cancel" },
+        }, anchor)
+    end
+end
+M:HookScript("OnHide", function() if confirm:GetParent() == M then confirm:Hide() end end)
 resetBtn:SetScript("OnClick", function() if confirm:IsShown() then confirm:Hide() else M:AskReset() end end)
 resetBtn:HookScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText("Reset")
-    GameTooltip:AddLine("Clears the luck and loot you're viewing (session, this character or all characters), after you confirm.", 1, 1, 1, true)
+    GameTooltip:SetText("Reset this session")
+    GameTooltip:AddLine("Clears the current instance's (session's) luck and loot, after you confirm. Character and all-character totals are cleared in Settings > Roll luck.", 1, 1, 1, true)
     GameTooltip:Show()
 end)
 resetBtn:HookScript("OnLeave", function() GameTooltip:Hide() end)
