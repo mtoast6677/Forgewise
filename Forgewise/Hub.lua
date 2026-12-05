@@ -237,7 +237,7 @@ PAGES = {
               items[#items + 1] = { t = "actions", buttons = {
                   { "Open luck meter", function() openMeter(true) end, true },
                   { "Detailed meter", function() openMeter(false) end },
-                  { "Report to group", function() if ns.LuckMeter and ns.LuckMeter.Report then ns.LuckMeter:Report() end end },
+                  { "Report to group", function() if ns.LuckMeter and ns.LuckMeter.Report then ns.LuckMeter:Report("group") end end },
               } }
               items[#items + 1] = { t = "text", text = "Luck % compares your rolls and contested loot wins to fair dice: 50% is exactly average. " ..
                   "Luck MMR starts at 1500 and follows your recent luck on loot that matters: endgame upgrades and valuable Bind on Equip items (20g+). It's shared with other addon users and shows on player tooltips. " ..

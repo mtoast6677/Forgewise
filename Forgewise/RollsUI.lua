@@ -215,9 +215,68 @@ resetBtn:SetScript("OnClick", function()
     end
 end)
 
-local report = textButton(M, "report", 44)
+local report = textButton(M, "announce", 58)
 report:SetPoint("RIGHT", resetBtn, "LEFT", -2, 0)
-report:SetScript("OnClick", function() M:Report() end)
+
+-- announce menu: where to post (group / guild / say / just me); the pick is remembered
+local ANNOUNCE = {
+    { key = "group", label = "Party / raid" },
+    { key = "guild", label = "Guild" },
+    { key = "say",   label = "Say" },
+    { key = "self",  label = "Just me (chat window)" },
+}
+local amenu = CreateFrame("Frame", nil, M, "BackdropTemplate")
+M.announceMenu = amenu
+amenu:SetWidth(170); amenu:SetFrameStrata("DIALOG")
+Th:Paint(amenu, "popup")
+amenu:EnableMouse(true); amenu:Hide()
+amenu.items = {}
+for i, o in ipairs(ANNOUNCE) do
+    local it = CreateFrame("Button", nil, amenu)
+    it:SetHeight(20)
+    it:SetPoint("TOPLEFT", 4, -2 - (i - 1) * 20); it:SetPoint("TOPRIGHT", -4, -2 - (i - 1) * 20)
+    it.t = txt(it, 11, "LEFT"); it.t:SetPoint("LEFT", 6, 0); it.t:SetText(o.label)
+    it:SetScript("OnEnter", function(self) self.t:SetTextColor(Th:Color("text")) end)
+    it:SetScript("OnLeave", function(self) self.t:SetTextColor(Th:Color("muted")) end)
+    it.t:SetTextColor(Th:Color("muted"))
+    it:SetScript("OnClick", function()
+        ns.settings.luckAnnounceTo = o.key
+        amenu:Hide()
+        M:Report(o.key)
+    end)
+    amenu.items[i] = it
+end
+amenu:SetHeight(#ANNOUNCE * 20 + 4)
+amenu:SetScript("OnShow", function(self) self:RegisterEvent("GLOBAL_MOUSE_DOWN") end)
+amenu:SetScript("OnHide", function(self) self:UnregisterEvent("GLOBAL_MOUSE_DOWN") end)
+M:HookScript("OnHide", function() amenu:Hide() end)
+local function openAnnounce(btn)
+    if amenu:IsShown() and amenu.owner == btn then amenu:Hide(); return end
+    amenu.owner = btn
+    amenu:ClearAllPoints(); amenu:SetPoint("TOPRIGHT", btn, "BOTTOMRIGHT", 0, -2)
+    amenu:Show()
+end
+amenu:SetScript("OnEvent", function(self)
+    if not self:IsMouseOver() and not (self.owner and self.owner:IsMouseOver()) then self:Hide() end
+end)
+report:SetScript("OnClick", function(self) openAnnounce(self) end)
+local function announceTip(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Announce luck")
+    GameTooltip:AddLine("Post the luck shown here to party/raid, guild or say.", 1, 1, 1, true)
+    GameTooltip:Show()
+end
+report:HookScript("OnEnter", announceTip)
+report:HookScript("OnLeave", function() GameTooltip:Hide() end)
+
+-- the simple meter gets its own announce button (left of "more")
+local simpleAnnounce = textButton(M, "announce", 58)
+simpleAnnounce:SetPoint("RIGHT", moreBtn, "LEFT", -2, 0)
+simpleAnnounce:SetScript("OnClick", function(self) openAnnounce(self) end)
+simpleAnnounce:HookScript("OnEnter", announceTip)
+simpleAnnounce:HookScript("OnLeave", function() GameTooltip:Hide() end)
+M.simpleAnnounce = simpleAnnounce
+M.reportBtn = report
 
 -- options menu (streak popups, sound, whose streaks, previews)
 local optsBtn = textButton(M, "options", 48)
@@ -655,12 +714,12 @@ function M:ApplyMode()
     local detailed = { scopeBar, search, watchBtn, optsBtn, report, resetBtn, self.filterBtn }
     for _, w in ipairs(detailed) do if simp then w:Hide() else w:Show() end end
     if simp then clearBtn:Hide(); sugg:Hide(); menu:Hide(); self.opts:Hide() end
-    if simp then moreBtn:Show() else moreBtn:Hide() end
+    if simp then moreBtn:Show(); simpleAnnounce:Show() else moreBtn:Hide(); simpleAnnounce:Hide() end
     title.arrow:SetShown(not simp)
     title:EnableMouse(not simp)
     where:ClearAllPoints()
     if simp then
-        where:SetPoint("LEFT", title, "RIGHT", 6, 0); where:SetPoint("RIGHT", moreBtn, "LEFT", -4, 0)
+        where:SetPoint("LEFT", title, "RIGHT", 6, 0); where:SetPoint("RIGHT", simpleAnnounce, "LEFT", -4, 0)
     else
         where:SetPoint("TOPRIGHT", -8, -31); where:SetPoint("LEFT", scopeBar, "RIGHT", 4, 0)
     end
@@ -1013,21 +1072,59 @@ end
 ---------------------------------------------------------------------------
 -- Report to group chat
 ---------------------------------------------------------------------------
-function M:Report()
+-- Where an announcement goes. Returns channel (nil = print to your own chat) and a note.
+local function announceChannel(to)
+    to = to or ns.settings.luckAnnounceTo or "group"
+    if to == "self" then return nil end
+    if to == "guild" then
+        if IsInGuild and IsInGuild() then return "GUILD" end
+        return nil, "You're not in a guild, so this is just in your chat."
+    end
+    if to == "say" then return "SAY" end
+    if IsInRaid and IsInRaid() then return "RAID" end
+    if IsInGroup and LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then return "INSTANCE_CHAT" end
+    if IsInGroup and IsInGroup() then return "PARTY" end
+    return nil, "You're not in a group, so this is just in your chat. Pick Guild or Say in the announce menu to post it."
+end
+M.AnnounceChannel = announceChannel
+
+-- The lines the meter would announce right now (simple meter: you vs group; detailed: roll luck, unluckiest first).
+function M:AnnounceLines()
+    local lines = {}
+    if simple() then
+        local group = R:GroupNames()
+        local rows = R:Rows("dungeon", "vsgroup", R:GroupOrSelf())
+        local rated, sum = {}, 0
+        for _, r in ipairs(rows) do if not r.empty then rated[#rated + 1] = r; if r.overallP then sum = sum + r.overallP end end end
+        if #rated == 0 then return lines end
+        local nP = 0
+        for _, r in ipairs(rated) do if r.overallP then nP = nP + 1 end end
+        local avg = nP > 0 and sum / nP or 0.5
+        local function one(r)
+            if not r.overallP then return ("%s: %d roll%s so far, too few to rate"):format(r.name, r.n, r.n == 1 and "" or "s") end
+            local pts = math.floor((r.overallP - avg) * 100 + 0.5)
+            local vs = group and nP > 1 and (", %s%d vs group"):format(pts >= 0 and "+" or "-", math.abs(pts)) or ""
+            return ("%s: %s luck, %s (avg roll %.1f over %d%s)"):format(r.name, pct(r.overallP), (R:Label(r.overallP)) or "", r.avg100 or 0, r.n, vs)
+        end
+        if not group then
+            local r = rated[1]
+            lines[1] = ("My luck (%s): %s"):format(R:SessionLabel(), one(r):gsub("^[^:]+: ", ""))
+            return lines
+        end
+        lines[1] = ("Group luck (%s), luckiest first:"):format(R:SessionLabel())
+        table.sort(rated, function(x, y) return (x.overallP or -1) > (y.overallP or -1) end)
+        for i = 1, math.min(5, #rated) do lines[#lines + 1] = ("%d. %s"):format(i, one(rated[i])) end
+        return lines
+    end
     local scope = ns.settings.luckScope or "dungeon"
     local group = R:GroupNames()
     local all = R:Rows(scope, "luck", (ns.settings.luckGroupOnly ~= false and group) or nil)
     local rows = {}
     for _, r in ipairs(all) do if not r.empty then rows[#rows + 1] = r end end
-    if #rows == 0 then ns:Print("Nothing to report yet."); return end
-    local channel
-    if IsInRaid and IsInRaid() then channel = "RAID"
-    elseif IsInGroup and LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then channel = "INSTANCE_CHAT"
-    elseif IsInGroup and IsInGroup() then channel = "PARTY" end
+    if #rows == 0 then return lines end
     local label = scope == "dungeon" and R:SessionLabel()
         or (scope == "character" and ("as " .. (UnitName("player") or "this character")) or "all characters")
-    local header = ("Roll luck (%s), unluckiest first:"):format(label)
-    local lines = { header }
+    lines[1] = ("Roll luck (%s), unluckiest first:"):format(label)
     for i = 1, math.min(5, #rows) do
         local r = rows[i]
         local rating = r.rated and ("%s %s"):format((R:Label(r.rollP)), pct(r.rollP)) or "too few rolls"
@@ -1036,9 +1133,29 @@ function M:Report()
         if (r.lootRolls or 0) > 0 then loot = loot .. (", %d need/%d greed"):format(r.needRolls, r.greedRolls) end
         table.insert(lines, ("%d. %s: %s (avg %.1f over %d%s)"):format(i, r.name, rating, r.avg100 or 0, r.n, loot))
     end
+    return lines
+end
+
+-- to: "group" | "guild" | "say" | "self" (nil = last pick, default group)
+function M:Report(to)
+    local lines = self:AnnounceLines()
+    if #lines == 0 then ns:Print("Nothing to announce yet: no rolls recorded this session."); return end
+    local channel, note = announceChannel(to)
     local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+    local failed = false
     for _, l in ipairs(lines) do
-        if channel and send then pcall(send, l, channel) else ns:Print(l) end
+        if channel and send then
+            local ok = pcall(send, "[Forgewise] " .. l, channel)
+            if not ok then failed = true end
+        else
+            ns:Print(l)
+        end
+    end
+    if failed then
+        ns:Print("The game blocked the message (chat is restricted here, for example during a boss). Here it is instead:")
+        for _, l in ipairs(lines) do ns:Print(l) end
+    elseif note then
+        ns:Print(note)
     end
 end
 

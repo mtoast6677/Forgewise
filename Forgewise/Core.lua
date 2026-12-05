@@ -1,7 +1,7 @@
 -- Forgewise: core (namespace, events, saved variables, helpers)
 local ADDON, ns = ...
 ns.name = ADDON
-ns.version = "1.0.25"
+ns.version = "1.0.26"
 ns.PATH = "Interface\\AddOns\\" .. ADDON .. "\\"   -- works whatever the folder is called
 ns.ICON = ns.PATH .. "Media\\Icon"   -- 64x64, round, for small spots (minimap, addon list)
 ns.LOGO = ns.PATH .. "Media\\Logo"   -- 256x256 ringed logo
@@ -546,8 +546,10 @@ SlashCmdList.WOWFORDUMMIES = function(msg)
             if M then M:Render() end
         elseif arg == "share" then
             s.mmrShare = not s.mmrShare; ns:Print("Share Luck MMR with other addon users:", tostring(s.mmrShare))
-        elseif arg == "report" then
-            if M then M:Report() end
+        elseif arg == "report" or arg == "announce" or (arg or ""):match("^announce ") or (arg or ""):match("^report ") then
+            local to = (arg or ""):match("^%a+%s+(%a+)")
+            local map = { party = "group", raid = "group", group = "group", guild = "guild", say = "say", me = "self", self = "self" }
+            if M then M:Report(to and map[to:lower()] or nil) end
         elseif M then
             M:Toggle()
         end

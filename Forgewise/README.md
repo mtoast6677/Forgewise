@@ -150,6 +150,7 @@ A damage-meter-style panel that tracks every `/roll` and every Need/Greed loot r
   - **Roll streaks:** 3 or more rolls in a row of 76+ or 25 and under.
   - Click a popup to dismiss it. Under **options** on the meter you can turn popups and sound on or off, include your group's streaks, and preview both popups. The slash versions are `/luck popups`, `/luck sound`, `/luck streaks me|group` and `/luck test`.
 - **Buttons:** **report** posts the standings to party or raid chat. **reset** clears the Session tally.
+- **Announce:** the **announce** button (on both the simple and detailed meter) posts the luck shown to party/raid, guild or say, or just your own chat. It remembers your last pick. Solo, "party/raid" shows it only to you. `/luck announce [party|guild|say|me]` does the same.
 - **Commands:** `/luck` toggles the meter. `/luck auto` opens it automatically when your group rolls. `/luck wipe character confirm` clears this character's stats, and `/luck wipe confirm` clears the all-characters total.
 
 ## Performance
