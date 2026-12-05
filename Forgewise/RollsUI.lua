@@ -16,7 +16,9 @@ local ROW_H = ROW_FULL -- 17 in compact mode (Appearance > Compact luck meter)
 local LIST_FULL, LIST_SIMPLE = 74, 30
 local LIST_TOP = LIST_FULL -- header + scope tabs + item search (30 in the simple meter)
 local function simple() return ns.settings.luckSimple ~= false end
-local METRICS = { "vsgroup", "luck", "loot", "value", "winall", "winneed", "wingreed", "need", "avg", "count" }
+-- Two views: luck (the usual meter) and loot (each player's total loot value, most first)
+local function lootView() return ns.settings.luckView == "loot" and ns.settings.luckLootValue ~= false end
+local METRICS = { "vsgroup", "luck", "loot", "winall", "winneed", "wingreed", "need", "avg", "count" }
 local METRIC_TITLE = { vsgroup = "You vs group", mmr = "Luck MMR", luck = "Roll luck", loot = "Loot luck", winall = "Win % (all)", winneed = "Win % (Need)",
     wingreed = "Win % (Greed)", need = "Need vs greed", avg = "Average roll", count = "Rolls", value = "Loot value" }
 local WIN_FIELD = { winall = "winAll", winneed = "winNeed", wingreed = "winGreed" }
@@ -201,6 +203,33 @@ moreBtn:HookScript("OnEnter", function(self)
     GameTooltip:Show()
 end)
 moreBtn:HookScript("OnLeave", function() GameTooltip:Hide() end)
+
+-- Luck | Loot tabs
+local viewTabs = {}
+for i, v in ipairs({ { "luck", "Luck" }, { "loot", "Loot" } }) do
+    local b = textButton(M, v[2], 38)
+    b.view = v[1]
+    b:SetScript("OnClick", function(self)
+        ns.settings.luckView = self.view
+        M.offset = 0
+        M:Render()
+    end)
+    b:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        if self.view == "loot" then
+            GameTooltip:SetText("Loot value")
+            GameTooltip:AddLine("What each player has looted, most first. Each item counts at its vendor price or AH value, whichever is higher.", 1, 1, 1, true)
+        else
+            GameTooltip:SetText("Luck")
+            GameTooltip:AddLine("Roll luck, loot won and the other luck stats.", 1, 1, 1, true)
+        end
+        GameTooltip:Show()
+    end)
+    b:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    viewTabs[i] = b
+end
+viewTabs[2]:SetPoint("LEFT", viewTabs[1], "RIGHT", 0, 0)
+M.viewTabs = viewTabs
 
 local resetBtn = textButton(M, "reset", 38)
 resetBtn:SetPoint("RIGHT", close, "LEFT", -2, 0)
@@ -726,10 +755,6 @@ local function shortMoney(c)
     return ("%d|cffb87333c|r"):format(c)
 end
 M.ShortMoney = shortMoney
-local function withLoot(text, r)
-    if ns.settings.luckLootValue == false or (r.lootValue or 0) <= 0 then return text end
-    return text .. "  " .. shortMoney(r.lootValue)
-end
 
 local function metricValue(metric, r, maxN, groupAvg, maxV)
     if metric == "mmr" then
@@ -745,10 +770,10 @@ local function metricValue(metric, r, maxN, groupAvg, maxV)
     end
     if r.empty then return 0, "|cff777777no rolls yet|r", false end
     if metric == "vsgroup" then
-        if not r.overallP then return 0.5, withLoot(("|cff777777%d rolls|r"):format(r.n), r), false end
+        if not r.overallP then return 0.5, ("|cff777777%d rolls|r"):format(r.n), false end
         local pts = math.floor((r.overallP - (groupAvg or 0.5)) * 100 + 0.5)
         local sign = pts > 0 and "+" or (pts < 0 and "-" or "±")
-        return r.overallP, withLoot(("%s |cff999999%s%d pts|r"):format(pct(r.overallP), sign, math.abs(pts)), r), true
+        return r.overallP, ("%s |cff999999%s%d pts|r"):format(pct(r.overallP), sign, math.abs(pts)), true
     end
     if metric == "luck" then
         if not r.rated then return 0.5, ("|cff777777%d rolls|r"):format(r.n), false end
@@ -779,13 +804,23 @@ function M:ApplyMode()
     for _, w in ipairs(detailed) do if simp then w:Hide() else w:Show() end end
     if simp then clearBtn:Hide(); sugg:Hide(); menu:Hide(); self.opts:Hide() end
     if simp then moreBtn:Show(); simpleAnnounce:Show() else moreBtn:Hide(); simpleAnnounce:Hide() end
-    title.arrow:SetShown(not simp)
-    title:EnableMouse(not simp)
+    local tabsOn = ns.settings.luckLootValue ~= false
+    local loot = lootView()
+    for _, b in ipairs(viewTabs) do b:SetShown(tabsOn); b:SetActive(tabsOn and ((b.view == "loot") == loot)) end
+    title.arrow:SetShown(not simp and not loot)
+    title:EnableMouse(not simp and not loot)
+    viewTabs[1]:ClearAllPoints()
     where:ClearAllPoints()
     if simp then
-        where:SetPoint("LEFT", title, "RIGHT", 6, 0); where:SetPoint("RIGHT", simpleAnnounce, "LEFT", -4, 0)
+        -- the tabs take the title's place; without them the title says whose luck it is
+        title:SetShown(not tabsOn)
+        viewTabs[1]:SetPoint("TOPLEFT", 4, -6)
+        where:SetPoint("LEFT", tabsOn and viewTabs[2] or title, "RIGHT", 6, 0); where:SetPoint("RIGHT", simpleAnnounce, "LEFT", -4, 0)
+        where:Show()
     else
-        where:SetPoint("TOPRIGHT", -8, -31); where:SetPoint("LEFT", scopeBar, "RIGHT", 4, 0)
+        title:Show()
+        viewTabs[1]:SetPoint("LEFT", scopeBar, "RIGHT", 4, 0)
+        where:SetPoint("TOPRIGHT", -8, -31); where:SetPoint("LEFT", tabsOn and viewTabs[2] or scopeBar, "RIGHT", 4, 0)
     end
     return simp
 end
@@ -822,7 +857,9 @@ function M:Render()
     if sel then return self:RenderItem(sel) end
     local scope = ns.settings.luckScope or "dungeon"
     local metric = ns.settings.luckMetric or "vsgroup"
+    if metric == "value" then ns.settings.luckView = "loot"; metric = "vsgroup"; ns.settings.luckMetric = metric end
     if metric == "mmr" or not METRIC_TITLE[metric] then metric = "vsgroup"; ns.settings.luckMetric = metric end
+    if lootView() then metric = "value" end
     self:RenderRows(scope, metric, (ns.settings.luckGroupOnly ~= false and R:GroupNames()) or nil)
 end
 
@@ -830,7 +867,7 @@ end
 function M:RenderSimple()
     title.t:SetText((ns.Theme.AC() .. ((IsInGroup and IsInGroup()) and "Group luck" or "Your luck") .. "|r"))
     where:SetText(R:SessionLabel())
-    self:RenderRows("dungeon", "vsgroup", R:GroupOrSelf(), true)
+    self:RenderRows("dungeon", lootView() and "value" or "vsgroup", R:GroupOrSelf(), true)
 end
 
 function M:RenderRows(scope, metric, onlyNames, simp)
@@ -921,6 +958,7 @@ function M:RenderRows(scope, metric, onlyNames, simp)
             elseif metric == "vsgroup" then p = r.overallP
             elseif WIN_FIELD[metric] then p = r[WIN_FIELD[metric]] and r[WIN_FIELD[metric]].p
             elseif metric == "loot" then p = r.lootP
+            elseif metric == "value" then p = nil
             else p = r.rated and r.rollP or nil end
             if metric == "mmr" then
                 -- label set above
@@ -932,7 +970,9 @@ function M:RenderRows(scope, metric, onlyNames, simp)
                 row.label:SetText("")
             end
             row.value:SetText(valueText)
-            if worst and r == worst and worst ~= best and worst.rollP < 0.25 then
+            if metric == "value" then
+                row.icon:Hide()
+            elseif worst and r == worst and worst ~= best and worst.rollP < 0.25 then
                 row.icon:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"); row.icon:Show()
             elseif best and r == best and best ~= worst and best.rollP > 0.75 then
                 row.icon:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"); row.icon:Show()
@@ -949,8 +989,9 @@ function M:RenderRows(scope, metric, onlyNames, simp)
 
     local shown = math.min(#rows, visible)
     empty:SetShown(#rows == 0)
-    empty:SetText(simp and "No rolls yet this session.\nLoot rolls and /roll are tracked automatically."
-        or "No rolls yet.\nLoot rolls and /roll are tracked automatically.")
+    empty:SetText(metric == "value" and "Nothing looted yet.\nEveryone's loot is added up as it drops."
+        or (simp and "No rolls yet this session.\nLoot rolls and /roll are tracked automatically."
+        or "No rolls yet.\nLoot rolls and /roll are tracked automatically."))
 
     -- footer: group average + unluckiest
     local totalN, totalU = 0, 0
@@ -979,8 +1020,8 @@ function M:RenderRows(scope, metric, onlyNames, simp)
     end
     local lootTotal = 0
     for _, r in ipairs(rows) do lootTotal = lootTotal + (r.lootValue or 0) end
-    if ns.settings.luckLootValue ~= false and lootTotal > 0 and (metric == "vsgroup" or metric == "value") then
-        foot = (foot ~= "" and (foot .. " · ") or "") .. "looted " .. shortMoney(lootTotal)
+    if metric == "value" then
+        foot = lootTotal > 0 and ("Group total " .. ns:Money(lootTotal, true)) or ""
     end
     footer:SetText(foot)
     local listH = (#rows == 0) and 44 or shown * (ROW_H + 2)
