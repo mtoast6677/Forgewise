@@ -161,7 +161,7 @@ Prices are cached until Auctionator's data changes, and gear comparisons until y
 
 ## Luck MMR (v0.10)
 - A rating that follows your recent luck on loot that matters. It starts at 1500. Each roll moves it up to ±8, contested loot rolls move it 24 × (won − fair share), and it drifts 1% back toward 1500 on every update.
-- **Only these loot rolls move it:** endgame gear (needs a level within 5 of max) that's an upgrade for one of your specs, and Bind on Equip items worth 20g+ at the Auction House (with no AH price, BoE blues and purples count). Change the 20g under Settings > Roll luck. `/random` rolls and everyday loot still count toward luck %, wins and streaks, just not MMR.
+- **Only these loot rolls move it:** gear that's an upgrade for one of your specs (leveling or endgame), and Bind on Equip items worth 20g+ at the Auction House (with no AH price, BoE blues and purples count). Change the 20g under Settings > Roll luck. `/random` rolls and everyday loot still count toward luck %, wins and streaks, just not MMR.
 - Tiers: Cursed <1300 · Unlucky <1450 · Average <1550 · Lucky <1700 · Blessed 1700+.
 - **Two ratings**, both on by default and each can be switched off: **Account-wide** (all your characters) and **Character** (this character only). Toggle them in the meter's ⚙ menu or with `/luck mmr account` / `/luck mmr character`.
 - **Sharing:** addon users send their ratings to each other over the hidden addon channel (group, guild, and a quiet whisper when you hover someone). Turn it off with `/luck share`.

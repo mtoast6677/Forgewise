@@ -308,13 +308,12 @@ function R:MMRItem(link)
             return true, "boe"
         end
     end
-    local cap = (GetMaxPlayerLevel and GetMaxPlayerLevel()) or 60
-    if (reqLevel or 0) >= cap - 5 and ns.Gear then
+    -- gear that's an upgrade for one of your specs, at any level (leveling or endgame)
+    if ns.Gear then
         local okC, res = pcall(ns.Gear.Compare, ns.Gear, link)
         if okC and res and ns.Gear:BestUpgrade(res) then return true, "upgrade" end
-        return false, "endgame, not an upgrade"
     end
-    return false, bindType == 2 and "BoE under the value limit" or "not endgame or BoE"
+    return false, bindType == 2 and "BoE under the value limit, not an upgrade" or "not an upgrade or valuable BoE"
 end
 
 -- Items already counted from the loot history (by item ID), so the chat copy is skipped.

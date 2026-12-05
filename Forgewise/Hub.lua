@@ -240,7 +240,7 @@ PAGES = {
                   { "Report to group", function() if ns.LuckMeter and ns.LuckMeter.Report then ns.LuckMeter:Report("group") end end },
               } }
               items[#items + 1] = { t = "text", text = "Luck % compares your rolls and contested loot wins to fair dice: 50% is exactly average. " ..
-                  "Luck MMR starts at 1500 and follows your recent luck on loot that matters: endgame upgrades and valuable Bind on Equip items (20g+). It's shared with other addon users and shows on player tooltips. " ..
+                  "Luck MMR starts at 1500 and follows your recent luck on loot that matters: gear upgrades for your specs (leveling or endgame) and valuable Bind on Equip items (20g+). It's shared with other addon users and shows on player tooltips. " ..
                   "The detailed meter has every view (win %, need vs greed, average roll), character and all-character totals, and the item tracker." }
               return items
           end
@@ -405,7 +405,7 @@ PAGES = {
           items[#items + 1] = { t = "header", text = "Luck MMR" }
           append(items, setupOptions("mmr"))
           items[#items + 1] = { t = "slider", key = "mmrBoeMin", label = "BoE value that counts for MMR",
-              desc = "Only loot rolls that matter move Luck MMR: endgame gear (within 5 levels of max) that's an upgrade for one of your specs, and Bind on Equip items worth at least this at the Auction House (with no AH price, BoE blues and purples count). /random rolls and everyday loot still count toward luck % and stats.",
+              desc = "Only loot rolls that matter move Luck MMR: gear that's an upgrade for one of your specs (at any level), and Bind on Equip items worth at least this at the Auction House (with no AH price, BoE blues and purples count). /random rolls and everyday loot still count toward luck % and stats.",
               values = { 50000, 100000, 200000, 500000, 1000000, 2000000 },
               fmt = function(v) return ns:Money(v, true) end }
           return items

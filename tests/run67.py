@@ -1,4 +1,4 @@
-# Luck MMR only from endgame upgrades and valuable BoEs
+# Luck MMR only from gear upgrades (any level) and valuable BoEs
 import lupa
 src=open('run65.py').read()
 head=src.split('res = L.execute')[0].replace('# 1.0.10: vendor glow, vendor toggles, spec picker','# mmr gating')
@@ -29,7 +29,12 @@ res = L.execute(r"""return function(ns)
   check("BoE blue with no AH price counts", R:MMRItem(L(1006)))
   check("endgame upgrade counts", R:MMRItem(L(1003)))
   local c4, w4 = R:MMRItem(L(1004)); check("endgame non-upgrade does not (" .. tostring(w4) .. ")", not c4)
-  check("low-level bind-on-pickup does not", not R:MMRItem(L(1005)))
+  check("low-level bind-on-pickup non-upgrade does not", not R:MMRItem(L(1005)))
+  UPG[1005] = true
+  check("leveling upgrade (lvl 20, bind on pickup) counts", R:MMRItem(L(1005)))
+  UPG[1002] = true
+  check("cheap BoE that's an upgrade counts", R:MMRItem(L(1002)))
+  UPG[1005] = nil; UPG[1002] = nil
   ns.settings.mmrBoeMin = 300000
   check("value limit is a setting", not R:MMRItem(L(1001)))
   ns.settings.mmrBoeMin = 200000
