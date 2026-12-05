@@ -1,0 +1,40 @@
+# Validate then package Forgewise. Refuses to zip a broken addon.
+import os, sys, zipfile
+from luaparser import ast
+HERE = os.path.dirname(os.path.abspath(__file__))
+root = os.path.join(HERE, '..', 'Forgewise')
+dist = os.path.join(HERE, '..', 'dist')
+os.makedirs(dist, exist_ok=True)
+toc = open(f'{root}/Forgewise.toc').read()
+errors = []
+if '## Interface:' not in toc: errors.append('TOC missing ## Interface')
+listed = [l.strip() for l in toc.splitlines() if l.strip().endswith('.lua')]
+if not listed: errors.append('TOC lists no files')
+for f in listed:
+    p = f'{root}/{f}'
+    if not os.path.exists(p) or os.path.getsize(p) == 0: errors.append(f'{f} missing or empty'); continue
+    try: ast.parse(open(p).read())
+    except Exception as e: errors.append(f'{f}: {e}')
+import xml.dom.minidom
+xmls = [l.strip() for l in toc.splitlines() if l.strip().endswith('.xml')]
+for f in xmls + (['Bindings.xml'] if os.path.exists(f'{root}/Bindings.xml') else []):
+    p = f'{root}/{f}'
+    if not os.path.exists(p): errors.append(f'{f} missing'); continue
+    try: xml.dom.minidom.parse(p)
+    except Exception as e: errors.append(f'{f}: {e}')
+for f in os.listdir(root):
+    if (f.endswith('.lua') and f not in listed) or (f.endswith('.xml') and f not in xmls and f != 'Bindings.xml'): errors.append(f'{f} not listed in TOC')
+if errors:
+    print('BUILD FAILED:'); [print(' -', e) for e in errors]; sys.exit(1)
+import re as _re
+ver = _re.search(r'## Version:\s*(\S+)', toc).group(1)
+out = os.path.join(dist, f'Forgewise-{ver}.zip')
+import glob
+for old in glob.glob(os.path.join(dist, 'Forgewise*.zip')): os.remove(old)
+if os.path.exists(out): os.remove(out)
+with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+    for d, _, files in sorted(os.walk(root)):
+        for f in sorted(files):
+            full = os.path.join(d, f)
+            z.write(full, 'Forgewise/' + os.path.relpath(full, root))
+print(f'OK: {len(listed)} Lua files validated, packaged {out}')

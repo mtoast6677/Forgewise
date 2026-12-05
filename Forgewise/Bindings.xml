@@ -1,0 +1,17 @@
+<Bindings>
+    <Binding name="WOWFORDUMMIES_HUB" header="WOWFORDUMMIES" category="ADDONS">
+        WoWForDummies_Bind("hub")
+    </Binding>
+    <Binding name="WOWFORDUMMIES_LUCK" category="ADDONS">
+        WoWForDummies_Bind("luck")
+    </Binding>
+    <Binding name="WOWFORDUMMIES_DROPS" category="ADDONS">
+        WoWForDummies_Bind("drops")
+    </Binding>
+    <Binding name="WOWFORDUMMIES_FIND" category="ADDONS">
+        WoWForDummies_Bind("find")
+    </Binding>
+    <Binding name="WOWFORDUMMIES_LIST" category="ADDONS">
+        WoWForDummies_Bind("list")
+    </Binding>
+</Bindings>

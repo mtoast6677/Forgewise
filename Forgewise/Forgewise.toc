@@ -1,0 +1,52 @@
+## Interface: 16001
+## Title: |cffd4a24cForgewise|r
+## Notes: Profitable crafts, cheapest skill-ups, gear upgrades, loot and wealth tracking, drop lookup, luck MMR and shared Auctionator prices for WoW Forever.
+## Author: Chris
+## Version: 1.0.24
+## OptionalDeps: Auctionator, Polestar
+## SavedVariables: ForgewiseDB
+## SavedVariablesPerCharacter: ForgewiseCharDB
+## IconTexture: Interface\AddOns\Forgewise\Media\Icon
+## AddonCompartmentFunc: WoWForDummies_OnCompartmentClick
+## Category: Professions
+## X-Curse-Project-ID: 1845700
+## X-Website: https://www.curseforge.com/wow/addons/forgewise
+
+Core.lua
+Theme.lua
+BugReport.lua
+Integrations.lua
+Pricing.lua
+RecipeVendorData.lua
+RecipeVendors.lua
+PriceShare.lua
+Peers.lua
+RecipeMarket.lua
+Scanner.lua
+Analysis.lua
+Guides.lua
+Gear.lua
+Glow.lua
+FX.lua
+UI.lua
+Highlight.lua
+Trainer.lua
+Disenchant.lua
+Tooltip.lua
+FlightPaths.lua
+Rolls.lua
+RollsUI.lua
+Streaks.lua
+MMR.lua
+Setup.lua
+Backup.lua
+LootFilter.lua
+LootSounds.lua
+DropData.lua
+Drops.lua
+DropsUI.lua
+LootLog.lua
+Wealth.lua
+History.lua
+Hub.lua
+FlightPins.xml

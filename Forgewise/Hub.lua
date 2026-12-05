@@ -1,0 +1,2214 @@
+-- Forgewise: the hub
+--
+-- One window for everything: a left rail of features, each page with its
+-- actions on top and one setting per row underneath. Changes apply live; there
+-- is no Save button. The search box finds any setting by name or description.
+--
+--   /fw            open the hub          /fw list   the profession list window
+--   /fw options    same as /fw          minimap button, addon compartment, key bindings
+local _, ns = ...
+local Hub = {}
+ns.Hub = Hub
+
+local Th = ns.Theme
+local A = Th.A
+local W, H, RAIL_W = 800, 540, 184
+local CONTENT_W = W - RAIL_W - 36
+
+local F               -- the window
+local current = "home"
+local lastPage = { info = "home", settings = "general" } -- remembered per section
+local query = ""
+
+---------------------------------------------------------------------------
+-- Setting helpers
+---------------------------------------------------------------------------
+-- nil counts as "on" for checkbox settings (matches the setup wizard)
+local function getOpt(o)
+    if o.perChar then return ns:DEOption(o.key) and true or false end
+    return ns.settings[o.key] ~= false
+end
+
+local function setOpt(o, on)
+    if o.perChar then ns.char[o.key] = on else ns.settings[o.key] = on end
+end
+
+-- parent chain from the setup pages: an option is greyed out when a parent is off
+local OPT_BY_KEY = {}
+local function parentsOn(o)
+    local p = o.parent
+    local guard = 0
+    while p and guard < 10 do
+        guard = guard + 1
+        local po = OPT_BY_KEY[p]
+        if po then
+            if not getOpt(po) then return false end
+            p = po.parent
+        else
+            if ns.settings[p] == false then return false end
+            p = nil
+        end
+    end
+    return true
+end
+
+-- Push a changed setting out to every feature that reads it
+function Hub:Applied(key)
+    ns:RefreshAll()
+    if ns.DropsUI then
+        pcall(ns.DropsUI.UpdateButton, ns.DropsUI)
+        if _G.WoWForDummiesDrops and _G.WoWForDummiesDrops:IsShown() then pcall(ns.DropsUI.Refresh, ns.DropsUI) end
+    end
+    if ns.LuckMeter and ns.LuckMeter.Render then pcall(ns.LuckMeter.Render, ns.LuckMeter) end
+    if ns.Flight and ns.Flight.Refresh then pcall(ns.Flight.Refresh, ns.Flight) end
+    if key == "minimap" or key == "minimapAngle" then Hub:UpdateMinimap() end
+    if key == "psHideTracker" and ns.Integrations then ns.Integrations:ApplyTracker() end
+    if (key == "ahPullMinutes" or key == "ahShare") and ns.PriceShare then ns.PriceShare:Schedule() end
+    if key == "friendsShare" and ns.Peers then ns.Peers:Friends(true); ns.Peers:HelloFriends() end
+    if key == "rolls" and ns.settings.rolls == false and ns.LuckMeter and ns.LuckMeter:IsShown() then ns.LuckMeter:Hide() end
+end
+
+---------------------------------------------------------------------------
+-- Pages
+---------------------------------------------------------------------------
+-- Each page: { key, title, icon, intro, build = function() return items end }
+-- Item types: header, text, check, choice, step, actions, looks, swatches, addon
+local function setupOptions(pageKey)
+    local out = {}
+    for _, p in ipairs((ns.Setup and ns.Setup.PAGES) or {}) do
+        if p.key == pageKey then
+            for _, o in ipairs(p.options or {}) do
+                out[#out + 1] = { t = "check", opt = o, page = pageKey }
+            end
+        end
+    end
+    return out
+end
+
+local function append(dst, src) for _, v in ipairs(src) do dst[#dst + 1] = v end return dst end
+local function gold(c) return ns:Money(math.floor((c or 0) + 0.5), true) end
+
+-- Run something that prints to chat and collect the lines instead.
+function Hub:Capture(fn)
+    local lines = {}
+    local orig = ns.Print
+    ns.Print = function(_, ...)
+        local parts = {}
+        for i = 1, select("#", ...) do parts[#parts + 1] = tostring((select(i, ...))) end
+        lines[#lines + 1] = table.concat(parts, " ")
+    end
+    local ok, err = pcall(fn)
+    ns.Print = orig
+    if not ok then lines[#lines + 1] = "|cffe05555" .. tostring(err) .. "|r" end
+    return lines
+end
+
+local function slash(cmd) if SlashCmdList.WOWFORDUMMIES then SlashCmdList.WOWFORDUMMIES(cmd) end end
+
+local function ago(t)
+    if not t then return "never" end
+    local d = time() - t
+    if d < 120 then return "just now" end
+    if d < 3600 then return math.floor(d / 60) .. "m ago" end
+    if d < 86400 then return math.floor(d / 3600) .. "h ago" end
+    return math.floor(d / 86400) .. "d ago"
+end
+
+local PAGES
+local function openMeter(simpleMode)
+    ns.settings.luckSimple = simpleMode
+    if ns.LuckMeter then ns.LuckMeter:Show(); ns.settings.luckShown = true; ns.LuckMeter:Render() end
+end
+local NOTHING_LOOTED = "Nothing looted yet. Loot is recorded from the moment the addon is installed."
+
+PAGES = {
+    ---------------------------------------------------------------------
+    -- Dashboard: what the addon tracks (opens with /fw)
+    ---------------------------------------------------------------------
+    { key = "home", section = "info", title = "Dashboard", icon = "Interface\\Icons\\INV_Misc_Book_09",
+      intro = "What Forgewise is tracking for you. Click a card for the details; settings are under Settings on the left.",
+      build = function()
+          return {
+              { t = "dash" },
+              { t = "header", text = "Open" },
+              { t = "actions", buttons = {
+                  { "Profession list", function() if ns.UI then ns.UI:Toggle() end end, true },
+                  { "Luck meter", function() openMeter(true) end },
+                  { "Drops for target", function() if ns.DropsUI then ns.DropsUI:ShowTarget() end end },
+              } },
+              { t = "text", text = "Left-click the minimap button for this window, right-click it for the luck meter. " ..
+                  Th.AC() .. "/fw help|r lists every chat command." },
+          }
+      end },
+    { key = "loot", section = "info", title = "Loot", icon = "Interface\\Icons\\INV_Misc_Coin_01",
+      intro = "Everything you've looted (best first), this session's haul, and what your characters are worth.",
+      build = function()
+          local tab = Hub.lootTab or "loot"
+          local items = {
+              { t = "segtabs", key = "lootTab", tabs = { { "loot", "Loot" }, { "session", "Session" }, { "wealth", "Wealth" } } },
+          }
+          local LL = ns.LootLog
+          if tab == "wealth" then
+              if ns.settings.wealth == false or not ns.Wealth then
+                  items[#items + 1] = { t = "text", text = "Wealth tracking is off. Turn it on under Settings > Loot & wealth." }
+                  return items
+              end
+              local Wl = ns.Wealth
+              local acct = Wl:Account()
+              items[#items + 1] = { t = "wealth", char = Wl:Summary(), acct = acct }
+              items[#items + 1] = { t = "segtabs", key = "wealthScope", tabs = { { "char", "This character" }, { "account", "Account" } } }
+              local wc = Hub:WealthChart()
+              if wc then items[#items + 1] = wc end
+              items[#items + 1] = { t = "header", text = "Characters" }
+              items[#items + 1] = { t = "charhead" }
+              for _, c in ipairs(acct.chars) do items[#items + 1] = { t = "charrow", c = c } end
+              if acct.warband > 0 then
+                  items[#items + 1] = { t = "charrow", c = { name = "Warband bank", gold = 0, bags = 0, bank = acct.warband, total = acct.warband, bankAt = acct.warbandAt } }
+              end
+              items[#items + 1] = { t = "actions", buttons = { { "Rescan bags", function() Wl:ScanBags(); Hub:Render() end } } }
+              items[#items + 1] = { t = "text", text = "Items count at their AH value after the cut, or vendor price if that's higher or they're soulbound. Bank totals update when you open your bank, so visit a bank once on each character. Equipped gear isn't counted." }
+              return items
+          end
+          if tab == "session" then
+              local D = ns.Drops
+              if not D then return items end
+              local se = D:Session()
+              local secs = math.max(60, time() - (se.start or time()))
+              local sAH, sVen = 0, 0
+              if LL then sAH, sVen = LL:Totals({ copper = se.copper, items = se.items }) end
+              local corpses = 0
+              for _, m in pairs(se.mobs or {}) do corpses = corpses + (m.corpses or 0) end
+              local len = (secs >= 3600 and (math.floor(secs / 3600) .. "h ") or "") .. math.floor(secs % 3600 / 60) .. "m"
+              items[#items + 1] = { t = "stats", cards = {
+                  { "AH VALUE", gold(sAH), "Every item at its AH price after the cut (vendor price if it can't be sold there), plus coins." },
+                  { "VENDOR VALUE", gold(sVen), "Every item at vendor price, plus coins: what you'd get selling it all to a vendor." },
+                  { "PER HOUR", gold(sAH / secs * 3600), "AH value per hour over this " .. len .. " session. A new session starts after 30+ minutes logged out." },
+                  { "CORPSES LOOTED", tostring(corpses), "Corpses you looted this session." },
+              } }
+              items[#items + 1] = { t = "loothead" }
+              local rows, grey = LL and LL:Rows(se.items, true) or {}, nil
+              if LL then rows, grey = LL:Rows(se.items, true) end
+              for _, r in ipairs(rows) do items[#items + 1] = { t = "lootrow", r = r } end
+              if grey then items[#items + 1] = { t = "lootrow", grey = grey } end
+              if #rows == 0 and not grey then items[#items + 1] = { t = "text", text = "Nothing looted yet this session." } end
+              items[#items + 1] = { t = "actions", buttons = { { "Reset session", function() D:ResetSession(); Hub:Render() end } } }
+              return items
+          end
+          if not LL or ns.settings.lifetimeLoot == false then
+              items[#items + 1] = { t = "text", text = "Loot tracking is off. Turn it on under Settings > Loot & wealth." }
+              return items
+          end
+          local scope = Hub.lootScope or "char"
+          local view = Hub.lootView or "items"
+          local data = LL:Data(scope)
+          items[#items + 1] = { t = "lootcards", data = data, scope = scope }
+          items[#items + 1] = { t = "segtabs", key = "lootView", tabs = { { "items", "All drops" }, { "mobs", "By mob" } },
+              right = { key = "lootScope", tabs = { { "char", "This character" }, { "account", "Account" } } } }
+          if view == "mobs" then
+              local mobs = {}
+              for npcID, m in pairs(data.mobs) do
+                  local a, v = LL:Totals(m)
+                  if next(m.items) or (m.copper or 0) > 0 then mobs[#mobs + 1] = { npc = npcID, m = m, ah = a, vendor = v } end
+              end
+              table.sort(mobs, function(x, y) return x.ah > y.ah end)
+              for _, e in ipairs(mobs) do items[#items + 1] = { t = "mobpanel", e = e } end
+              if #mobs == 0 then items[#items + 1] = { t = "text", text = NOTHING_LOOTED } end
+          else
+              local rows, grey = LL:Rows(data.items, true)
+              items[#items + 1] = { t = "loothead" }
+              for _, r in ipairs(rows) do items[#items + 1] = { t = "lootrow", r = r } end
+              if grey then items[#items + 1] = { t = "lootrow", grey = grey } end
+              if #rows == 0 and not grey then items[#items + 1] = { t = "text", text = NOTHING_LOOTED } end
+          end
+          return items
+      end },
+    { key = "luck", section = "info", title = "Luck", icon = "Interface\\Icons\\INV_Misc_Dice_02",
+      intro = "Loot roll luck and Luck MMR for you, your group and everyone you've rolled with.",
+      build = function()
+          local tab = Hub.luckTab or "overview"
+          if tab == "settings" then tab = "overview"; Hub.luckTab = tab end
+          local items = {
+              { t = "segtabs", key = "luckTab", tabs = { { "overview", "Overview" }, { "group", "Party / Raid" }, { "players", "All players" } } },
+          }
+          if tab == "overview" then
+              items[#items + 1] = { t = "luckcards" }
+              local mc = Hub:MMRChart()
+              if mc then items[#items + 1] = mc end
+              items[#items + 1] = { t = "actions", buttons = {
+                  { "Open luck meter", function() openMeter(true) end, true },
+                  { "Detailed meter", function() openMeter(false) end },
+                  { "Report to group", function() if ns.LuckMeter and ns.LuckMeter.Report then ns.LuckMeter:Report() end end },
+              } }
+              items[#items + 1] = { t = "text", text = "Luck % compares your rolls and contested loot wins to fair dice: 50% is exactly average. " ..
+                  "Luck MMR starts at 1500 and follows your recent luck on loot that matters: endgame upgrades and valuable Bind on Equip items (20g+). It's shared with other addon users and shows on player tooltips. " ..
+                  "The detailed meter has every view (win %, need vs greed, average roll), character and all-character totals, and the item tracker." }
+              return items
+          end
+          items[#items + 1] = { t = "searchbox", hint = tab == "group" and "Search your group" or "Search players" }
+          local rows = Hub:LuckPlayers(tab == "group")
+          items[#items + 1] = { t = "phead", count = #rows }
+          for _, r in ipairs(rows) do items[#items + 1] = { t = "prow", r = r } end
+          if #rows == 0 then
+              items[#items + 1] = { t = "text", text = (Hub.luckQuery or "") ~= "" and ("Nobody matches \"" .. Hub.luckQuery .. "\".")
+                  or (tab == "group" and "You're not in a group." or "No rolls recorded yet.") }
+          end
+          if tab == "group" then
+              items[#items + 1] = { t = "text", text = "Ratings from addon users are shared automatically; others show an estimate (est.) from the rolls you've seen. Hover a player for details." }
+          end
+          return items
+      end },
+    { key = "profs", section = "info", title = "Professions", icon = "Interface\\Icons\\Trade_BlackSmithing",
+      intro = "Your professions, the cheapest next skill-ups and the most profitable crafts, from Auctionator prices.",
+      build = function()
+          local items = {
+              { t = "actions", buttons = { { "Open profession list", function() if ns.UI then ns.UI:Toggle() end end, true } } },
+          }
+          local names = {}
+          for name, prof in pairs(ns.char and ns.char.professions or {}) do
+              if type(prof) == "table" and prof.recipes and next(prof.recipes) then names[#names + 1] = name end
+          end
+          table.sort(names)
+          for _, name in ipairs(names) do items[#items + 1] = { t = "profpanel", name = name } end
+          if #names == 0 then items[#items + 1] = { t = "text", text = "Open each of your professions once so the addon can read your recipes." } end
+          return items
+      end },
+    { key = "gearinfo", section = "info", title = "Gear", icon = "Interface\\Icons\\INV_Chest_Plate06",
+      intro = "The specs your upgrades are scored for, and what each one values most.",
+      build = function()
+          local items = {
+              { t = "actions", buttons = { { "Pick my specs", function() Hub:Hide(); if ns.Setup then ns.Setup:Open("specs") end end, true } } },
+          }
+          local lines = Hub:Capture(function() if ns.Gear then ns.Gear:PrintPriorities() end end)
+          items[#items + 1] = { t = "header", text = "Stat priorities" }
+          for _, l in ipairs(lines) do items[#items + 1] = { t = "text", text = l, role = "text" } end
+          if #lines == 0 then items[#items + 1] = { t = "text", text = "No priorities yet." } end
+          if ns.Integrations and ns.Integrations:Has("polestar") and not ns.Integrations:OurUpgrades() then
+              items[#items + 1] = { t = "text", text = Th:Wrap("warn", "Polestar is showing upgrade lines on tooltips instead of ours.") .. " Change it under Settings > Integrations." }
+          end
+          return items
+      end },
+    ---------------------------------------------------------------------
+    -- Settings
+    ---------------------------------------------------------------------
+    { key = "general", section = "settings", title = "General", icon = "Interface\\Icons\\INV_Misc_Gear_08",
+      intro = "How Forgewise looks, setup and backups, and how to open it. Changes show immediately.",
+      build = function()
+          return {
+              { t = "header", text = "Look" },
+              { t = "looks" },
+              { t = "header", text = "Accent color" },
+              { t = "swatches" },
+              { t = "header", text = "Windows" },
+              { t = "slider", key = "windowOpacity", label = "Window opacity", min = 0.5, max = 1, step = 0.05, pct = true, theme = true },
+              { t = "slider", key = "uiScale", label = "Scale", desc = "Size of every Forgewise window. Applies when you let go.", min = 0.7, max = 1.4, step = 0.05, pct = true, theme = true, onRelease = true },
+              { t = "choice", key = "font", label = "Font", theme = true, options = (function()
+                  local o = {}
+                  for _, f in ipairs(Th.FONTS) do o[#o + 1] = { f.key, f.name } end
+                  return o
+              end)() },
+              { t = "check", opt = { key = "reducedMotion", label = "Reduced motion", desc = "No pulsing, sweeping or pop-in animations. Upgrade glows and popups stay, just still.", default = false }, theme = true },
+              { t = "header", text = "Compact modes" },
+              { t = "check", opt = { key = "compactLuck", label = "Compact luck meter", desc = "Slimmer rows so more players fit.", default = false } },
+              { t = "check", opt = { key = "compactDrops", label = "Compact drop window", desc = "Slimmer value boxes and rows.", default = false } },
+              { t = "header", text = "Setup and backups" },
+              { t = "actions", buttons = {
+                  { "Run setup again", function() Hub:Hide(); if ns.Setup then ns.Setup:Open() end end, true },
+                  { "Export backup", function() if ns.Backup then ns.Backup:OpenExport() end end },
+                  { "Import backup", function() if ns.Backup then ns.Backup:OpenImport() end end },
+              } },
+              { t = "check", opt = { key = "minimap", label = "Minimap button", desc = "Left-click opens Forgewise, right-click the luck meter. Drag it around the minimap." } },
+              { t = "check", opt = { key = "setupPreviews", label = "Setup: examples and descriptions", desc = "The setup wizard shows an example of each option." } },
+              { t = "header", text = "Key bindings" },
+              { t = "text", text = "Under " .. Th.AC() .. "Esc > Options > Keybindings > AddOns > Forgewise|r: open Forgewise, luck meter, drops for target, find an item, profession list. None are bound by default." },
+              { t = "header", text = "Found a bug?" },
+              { t = "actions", buttons = {
+                  { "Report a bug", function() if ns.BugReport then ns.BugReport:Open() end end, true },
+              } },
+              { t = "text", text = "Builds a report with your description, version, character, settings and any errors Forgewise caught, ready to paste on the issue page. No names are included. Also " .. Th.AC() .. "/fw bug|r." },
+          }
+      end },
+    { key = "professions", section = "settings", title = "Professions", icon = "Interface\\Icons\\Trade_BlackSmithing",
+      intro = "Recommendations in the profession and trainer windows.",
+      build = function()
+          local items = setupOptions("professions")
+          items[#items + 1] = { t = "slider", key = "minProfit", label = "Minimum profit to suggest",
+              desc = "Crafts that would make less than this after material costs are left out of the Profit tab and list.",
+              values = { 0, 100, 500, 1000, 2500, 5000, 10000, 20000, 50000, 100000 },
+              fmt = function(v) return v == 0 and "Any profit" or ns:Money(v, true) end }
+          items[#items + 1] = { t = "header", text = "Recipe vendors" }
+          append(items, setupOptions("vendors"))
+          return items
+      end },
+    { key = "auction", section = "settings", title = "Auction House", icon = "Interface\\Icons\\INV_Misc_Coin_02",
+      intro = "Extras that need Auctionator's price data. The Disenchant options are saved per character.",
+      build = function(searching)
+          local status = {}
+          if not searching and ns.PriceShare and ns.settings.ahShare ~= false then
+              local st = ns.PriceShare:Status()
+              local PSx = ns.PriceShare
+              local fr = PSx.Fresh_DB and PSx:Fresh_DB() or {}
+              table.insert(status, 1, { t = "text", text = PSx:RefreshedText() .. Th:Wrap("dim",
+                  "   ·   your last scan: " .. (PSx.Ago(fr.scan) or "not yet") ..
+                  "   ·   shared prices: " .. (fr.shared and (PSx.Ago(fr.shared) .. (fr.from and (" from " .. fr.from) or "")) or "none yet") ..
+                  "   ·   last pull: " .. (PSx.Ago(fr.pull) or "never")) })
+              status[2] = { t = "text", text = ("Price sharing: %d prices from other players  ·  %d addon users heard from today  ·  %d messages sent%s"):format(
+                  st.items, st.peers, st.sent, st.queued > 0 and ("  ·  " .. st.queued .. " waiting") or "") }
+              status[3] = { t = "actions", buttons = {
+                  { "Pull prices now", function()
+                      local n, why = ns.PriceShare:Pull(true)
+                      if n > 0 then
+                          ns:Print("Asked your guild/group for " .. n .. " prices. Answers arrive over the next ~15 seconds.")
+                          C_Timer.After(20, function()
+                              local p = ns.PriceShare.pulling
+                              local who = 0
+                              for _ in pairs(p and p.from or {}) do who = who + 1 end
+                              ns:Print(p and p.got > 0 and ("Got " .. p.got .. " prices from " .. who .. (who == 1 and " player." or " players."))
+                                  or "No answers yet: nobody online with the addon has scanned those items today.")
+                              Hub:Render()
+                          end)
+                      elseif why == "cooldown" then ns:Print("You just pulled. Try again in a minute.")
+                      elseif why == "alone" then ns:Print("Join a guild or group to trade prices with other addon users.")
+                      elseif why == "current" then ns:Print("Your prices are already current.")
+                      end
+                      Hub:Render()
+                  end, true },
+                  { "Share my prices now", function()
+                      local n = ns.PriceShare:ShareFresh()
+                      ns:Print(n > 0 and ("Sharing " .. n .. " prices from today's scan with your guild/group.") or "Nothing fresh to share: run an Auctionator scan first.")
+                      Hub:Render()
+                  end },
+              } }
+              status[4] = { t = "slider", key = "ahPullMinutes", label = "Check for new prices every",
+                  desc = "How often to ask your guild/group for prices you're missing. Faster doesn't help: the AH only allows a full scan every 15 minutes.",
+                  min = 15, max = 120, step = 15, fmt = function(v) return v .. " min" end }
+          end
+          return append(append({
+              { t = "slider", key = "maxPriceAgeDays", label = "Ignore prices older than", desc = "Auctionator prices last seen longer ago than this aren't used for profit, skill-up costs or values.",
+                min = 1, max = 30, step = 1, fmt = function(v) return v .. (v == 1 and " day" or " days") end },
+          }, setupOptions("auction")), status)
+      end },
+    { key = "gear", section = "settings", title = "Gear upgrades", icon = "Interface\\Icons\\INV_Chest_Plate06",
+      intro = "Is this item better than what you're wearing? Scored for the specs you pick.",
+      build = function()
+          return append({
+              { t = "actions", buttons = { { "Pick my specs", function() Hub:Hide(); if ns.Setup then ns.Setup:Open("specs") end end, true } } },
+              { t = "slider", key = "levelLookahead", label = "Show upgrades for future levels", desc = "Also flag items you can't wear yet, up to this many levels above you.",
+                min = 0, max = 10, step = 1, fmt = function(v) return v == 0 and "Off" or ("+" .. v .. (v == 1 and " level" or " levels")) end },
+          }, setupOptions("gear"))
+      end },
+    { key = "luckset", section = "settings", title = "Roll luck", icon = "Interface\\Icons\\INV_Misc_Dice_02",
+      intro = "The luck meter, streak popups and Luck MMR.",
+      build = function()
+          local items = { { t = "header", text = "Meter" } }
+          append(items, setupOptions("luck"))
+          items[#items + 1] = { t = "check", opt = { key = "compactLuck", label = "Compact meter", desc = "Slimmer rows so more players fit.", default = false } }
+          items[#items + 1] = { t = "header", text = "Luck MMR" }
+          append(items, setupOptions("mmr"))
+          items[#items + 1] = { t = "slider", key = "mmrBoeMin", label = "BoE value that counts for MMR",
+              desc = "Only loot rolls that matter move Luck MMR: endgame gear (within 5 levels of max) that's an upgrade for one of your specs, and Bind on Equip items worth at least this at the Auction House (with no AH price, BoE blues and purples count). /random rolls and everyday loot still count toward luck % and stats.",
+              values = { 50000, 100000, 200000, 500000, 1000000, 2000000 },
+              fmt = function(v) return ns:Money(v, true) end }
+          return items
+      end },
+    { key = "lootsounds", section = "settings", title = "Loot sounds", icon = "Interface\\Icons\\INV_Misc_Bell_01",
+      intro = "A sound and popup the moment a valuable Bind on Equip item drops.",
+      build = function()
+          local LS = ns.LootSounds
+          local items = {
+              { t = "actions", buttons = {
+                  { "Loot filter", function() if ns.LootFilter then ns.LootFilter:Open() end end, true },
+                  { "Change sounds", function() Hub:Hide(); if ns.Setup then ns.Setup:OpenPage("lootsounds") end end },
+                  { "Test epic", function() if LS then LS:Preview(LS:Selected("epic")) end end },
+                  { "Test rare", function() if LS then LS:Preview(LS:Selected("rare")) end end },
+                  { "Test tier 1", function() if LS then LS:TestJackpot() end end },
+                  { "Use your own sounds", function() if ns.Setup then ns.Setup:OpenSoundGuide() end end },
+              } },
+          }
+          if LS then
+              items[#items + 1] = { t = "text", text = "Epic: " .. Th.AC() .. LS:Label(LS:Selected("epic")) .. "|r     Rare: " ..
+                  Th.AC() .. LS:Label(LS:Selected("rare")) .. "|r     Tier 1: " .. Th.AC() .. LS:Label(LS:Selected("tier1")) .. "|r" }
+          end
+          append(items, setupOptions("lootsounds"))
+          items[#items + 1] = { t = "slider", key = "jackpotMin", label = "Tier 1: any BoE epic worth at least",
+              desc = "Besides the named best-in-slot world epics, any Bind on Equip epic worth at least this at the Auction House gets the tier 1 celebration.",
+              values = { 1000000, 2000000, 3000000, 5000000, 10000000, 20000000 },
+              fmt = function(v) return ns:Money(v, true) end }
+          return items
+      end },
+    { key = "drops", section = "settings", title = "Lookup drops", icon = "Interface\\Icons\\INV_Misc_Bag_10",
+      intro = "The drop window: what your target drops and what a kill is worth.",
+      build = function()
+          local items = { { t = "header", text = "Window" } }
+          append(items, setupOptions("drops"))
+          items[#items + 1] = { t = "slider", key = "dropMinChance", label = "Hide drops rarer than", desc = "Regular drops below this chance are left out. Rare and world drops always show in their own sections.",
+              values = { 0, 0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 5 }, fmt = function(v) return v == 0 and "Show all" or (v .. "%") end }
+          items[#items + 1] = { t = "check", opt = { key = "compactDrops", label = "Compact window", desc = "Slimmer value boxes and rows.", default = false, parent = "dropLookup" } }
+          items[#items + 1] = { t = "header", text = "Extras" }
+          return append(items, setupOptions("drops2"))
+      end },
+    { key = "lootset", section = "settings", title = "Loot & wealth", icon = "Interface\\Icons\\INV_Misc_Coin_01",
+      intro = "What the Loot page tracks.",
+      build = function()
+          return {
+              { t = "check", opt = { key = "lifetimeLoot", label = "Track loot", desc = "Record everything you loot: items, coins and which mob it came from." } },
+              { t = "check", opt = { key = "lifeGreys", label = "Drop window: list grey items", desc = "In the drop window's Lifetime tab, list each grey item on its own row. The Loot page always groups them.", default = false, parent = "lifetimeLoot" } },
+              { t = "check", opt = { key = "wealth", label = "Track wealth", desc = "Remember each character's gold, bags and bank." } },
+          }
+      end },
+    { key = "map", section = "settings", title = "World map", icon = "Interface\\Icons\\Ability_Mount_Gryphon_01",
+      intro = "Help finding flight paths.",
+      build = function() return setupOptions("map") end },
+    { key = "integrations", section = "settings", title = "Integrations", icon = "Interface\\Icons\\INV_Misc_Gear_01",
+      intro = "Other addons Forgewise works with, and who handles features that overlap.",
+      build = function()
+          local I = ns.Integrations
+          local items = { { t = "header", text = "Detected" } }
+          for _, a in ipairs(I and I.ADDONS or {}) do items[#items + 1] = { t = "addon", a = a } end
+          items[#items + 1] = { t = "header", text = "Polestar overlap" }
+          if not (I and I:Has("polestar")) then
+              items[#items + 1] = { t = "text", text = Th:Wrap("dim", "Polestar isn't loaded, so Forgewise handles everything. These choices apply when it is.") }
+          end
+          items[#items + 1] = { t = "check", opt = { key = "psHideTracker", label = "Hide the game's quest tracker",
+              desc = "While Polestar is loaded, hide Blizzard's quest tracker on the right of the screen, since Polestar shows your quests and steps. Turn off to get it back. Does nothing without Polestar." } }
+          for _, c in ipairs(I and I.CHOICES or {}) do
+              items[#items + 1] = { t = "choice", key = c.key, label = c.label, options = c.options, dimmed = not I:Has(c.needs) }
+          end
+          -- other players running this addon
+          local Pe = ns.Peers
+          items[#items + 1] = { t = "header", text = "Other Forgewise users" }
+          items[#items + 1] = { t = "check", opt = { key = "versionCheck", label = "Say hello to other users",
+              desc = "Tell guild and group members with the addon which version you run, and see theirs. A few bytes at login and when you join a group." } }
+          items[#items + 1] = { t = "check", opt = { key = "friendsShare", label = "Include friends", parent = "versionCheck",
+              desc = "Also say hello to, and trade prices with, friends on your friends list who have the addon (hidden whispers, max 20 friends)." } }
+          if Pe and ns.settings.versionCheck ~= false then
+              local s = Pe:Summary()
+              local line = s.total == 0 and Th:Wrap("dim", "Nobody seen yet. Press Check now while in a guild or group.")
+                  or (Th:Wrap("value", s.total) .. (s.total == 1 and " player" or " players") .. " seen in the last 30 days, " ..
+                      Th:Wrap("value", s.recent) .. " in the last hour.  You: " .. Th:Wrap("value", ns.version) ..
+                      (s.newer > 0 and ("  " .. Th:Wrap("good", "Newer version out: " .. s.newest)) or ("  " .. Th:Wrap("dim", "You're on the newest version seen."))))
+              items[#items + 1] = { t = "text", text = line }
+              items[#items + 1] = { t = "actions", buttons = { { "Check now", function()
+                  local ok, why = Pe:Check(true)
+                  if ok then ns:Print("Asked your guild/group who has Forgewise. Answers arrive over the next ~10 seconds.")
+                  elseif why == "cooldown" then ns:Print("You just checked. Try again in a minute.")
+                  elseif why == "alone" then ns:Print("Join a guild or group to see other users.")
+                  elseif why == "blocked" then ns:Print("Can't send addon messages right now (instance or chat lockdown).") end
+                  Hub:Render()
+              end, true } } }
+              for _, e in ipairs(Pe:List()) do
+                  local c = Pe:Compare(e.v, ns.version)
+                  local v = c > 0 and Th:Wrap("good", e.v) or c < 0 and Th:Wrap("bad", e.v) or Th:Wrap("value", e.v)
+                  items[#items + 1] = { t = "text", text = Th:Wrap("value", e.name) .. "   " .. v .. "   " ..
+                      Th:Wrap("dim", (e.chat or ""):lower() .. ", " .. ago(e.seen)) }
+              end
+          end
+          return items
+      end },
+}
+Hub.PAGES = PAGES
+
+-- Luck players: your group (tab "group") or everyone recorded, with MMR and luck.
+-- Sorted by MMR, highest first (Hub.luckAsc flips it); filtered by Hub.luckQuery.
+function Hub:LuckPlayers(groupOnly)
+    local R, MMR = ns.Rolls, ns.MMR
+    if not R then return {} end
+    local out, seen = {}, {}
+    local q = (Hub.luckQuery or ""):lower()
+    local function add(name, class, unit)
+        if not name or seen[name] then return end
+        if q ~= "" and not name:lower():find(q, 1, true) then return end
+        seen[name] = true
+        local life = R:Scope("lifetime")[name]
+        local sess = R:Scope("dungeon")[name]
+        local v, src = nil, nil
+        if MMR then v, src = MMR:Get(name) end
+        local ls = life and R:Summary(life)
+        local ss = sess and R:Summary(sess)
+        out[#out + 1] = { name = name, class = class or (life and life.class), mmr = v, src = src, unit = unit,
+            luck = ls and ls.overallP, n = ls and ls.n or 0, sessLuck = ss and ss.overallP, sessN = ss and ss.n or 0,
+            me = name == UnitName("player") }
+        if unit and MMR and not v and unit ~= "player" and MMR.Request then pcall(MMR.Request, MMR, GetUnitName and GetUnitName(unit, true) or name) end
+    end
+    if groupOnly then
+        local set = R:GroupNames()
+        if not set then
+            if q == "" or (UnitName("player") or ""):lower():find(q, 1, true) then add(UnitName("player"), select(2, UnitClass("player")), "player") end
+        else
+            for unit, name in pairs(set.units) do add((name or ""):gsub("%-.*$", ""), UnitClass and select(2, UnitClass(unit)), unit) end
+        end
+    else
+        for name, st in pairs(R:Scope("lifetime")) do add(name, st.class) end
+        add(UnitName("player"), select(2, UnitClass("player")), "player")
+    end
+    local asc = Hub.luckAsc
+    table.sort(out, function(a, b)
+        local x, y = a.mmr or -1, b.mmr or -1
+        if (x < 0) ~= (y < 0) then return x >= 0 end -- unrated last either way
+        if x ~= y then if asc then return x < y end return x > y end
+        return a.name < b.name
+    end)
+    return out
+end
+
+local function pageByKey(key)
+    for _, p in ipairs(PAGES) do if p.key == key then return p end end
+end
+
+---------------------------------------------------------------------------
+-- Widget pools (rows are recycled between pages)
+---------------------------------------------------------------------------
+local pools = {}
+local active = {}
+local function acquire(kind, make)
+    pools[kind] = pools[kind] or {}
+    local w = table.remove(pools[kind])
+    if not w then w = make(); w.poolKind = kind end
+    w:Show()
+    active[#active + 1] = w
+    return w
+end
+local function releaseAll()
+    for _, w in ipairs(active) do
+        w:Hide(); w:ClearAllPoints()
+        table.insert(pools[w.poolKind], w)
+    end
+    wipe(active)
+end
+
+local function estimateHeight(fs, text, width, size)
+    local h = fs.GetStringHeight and fs:GetStringHeight()
+    if type(h) == "number" and h > 0 then return h end
+    -- fallback before the font is measured: ~0.5em per character
+    local perLine = math.max(10, math.floor(width / ((size or 11) * 0.5)))
+    local plain = ns:StripCodes(text or "")
+    return math.max(1, math.ceil(#plain / perLine)) * ((size or 11) + 3)
+end
+
+---------------------------------------------------------------------------
+-- Row builders: each returns the row and its height
+---------------------------------------------------------------------------
+local B = {}
+
+function B.header(parent, it)
+    local w = acquire("header", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f.t = Th:Text(f, 11, "accent"); f.t:SetPoint("BOTTOMLEFT", 0, 4)
+        f.rule = Th:Rule(f, 0.25); f.rule:SetPoint("BOTTOMLEFT", 0, 0); f.rule:SetPoint("BOTTOMRIGHT", 0, 0)
+        return f
+    end)
+    w:SetParent(parent)
+    w.t:SetText((it.text or ""):upper())
+    return w, 30
+end
+
+function B.text(parent, it)
+    local w = acquire("text", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f.t = Th:Text(f, 11, "dim"); f.t:SetPoint("TOPLEFT", 0, 0); f.t:SetJustifyV("TOP")
+        f.t:SetWidth(CONTENT_W - 8); f.t:SetWordWrap(true)
+        return f
+    end)
+    w:SetParent(parent)
+    Th:Style(w.t, 11, it.role or "dim")
+    w.t:SetText(it.text or "")
+    local h = estimateHeight(w.t, it.text, CONTENT_W - 8, 11)
+    return w, h + 10
+end
+
+function B.check(parent, it)
+    local o = it.opt
+    local w = acquire("check", function()
+        local f = CreateFrame("Button", nil, parent)
+        f.hl = Th:Hover(f)
+        f.box = Th:Check(f); f.box:SetPoint("TOPLEFT", 4, -6)
+        f.label = Th:Text(f, 12, "text"); f.label:SetPoint("TOPLEFT", 30, -6)
+        f.tag = Th:Text(f, 10, "muted", "RIGHT"); f.tag:SetPoint("TOPRIGHT", -6, -7)
+        f.desc = Th:Text(f, 10, "dim"); f.desc:SetPoint("TOPLEFT", 30, -23); f.desc:SetJustifyV("TOP")
+        f.desc:SetWidth(CONTENT_W - 44); f.desc:SetWordWrap(true)
+        f:SetScript("OnClick", function(self)
+            if self.disabled then return end
+            local opt = self.opt
+            local on = not self.getter()
+            self.setter(on)
+            if self.theme then Th:Refresh() end
+            Hub:Applied(opt.key)
+            Hub:Render() -- children may enable/disable
+        end)
+        return f
+    end)
+    w:SetParent(parent)
+    w.opt, w.theme = o, it.theme
+    -- hub-only options default to their own default when unset
+    if o.default == false then
+        w.getter = function() return ns.settings[o.key] == true end
+        w.setter = function(on) ns.settings[o.key] = on end
+    else
+        w.getter = function() return getOpt(o) end
+        w.setter = function(on) setOpt(o, on) end
+    end
+    local enabled = parentsOn(o)
+    w.disabled = not enabled
+    w.box:Set(w.getter(), enabled)
+    w.label:SetText(o.label or o.key)
+    w.label:SetTextColor(Th:Color(enabled and "text" or "muted"))
+    w.tag:SetText(it.tag or (o.perChar and "this character" or ""))
+    w.desc:SetText(o.desc or "")
+    local h = 26 + ((o.desc and o.desc ~= "") and estimateHeight(w.desc, o.desc, CONTENT_W - 44, 10) + 4 or 0)
+    return w, math.max(30, h + 4)
+end
+
+-- Segmented choice: label on top, one button per option underneath
+function B.choice(parent, it)
+    local w = acquire("choice", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f.label = Th:Text(f, 12, "text"); f.label:SetPoint("TOPLEFT", 4, -4)
+        f.desc = Th:Text(f, 10, "dim"); f.desc:SetJustifyV("TOP"); f.desc:SetWidth(CONTENT_W - 12); f.desc:SetWordWrap(true)
+        f.buttons = {}
+        return f
+    end)
+    w:SetParent(parent)
+    w.label:SetText(it.label or it.key)
+    w.label:SetTextColor(Th:Color(it.dimmed and "muted" or "text"))
+    local cur = ns.settings[it.key]
+    if cur == nil and ns.defaults then cur = ns.defaults[it.key] end
+    local x = 4
+    local curDesc
+    for i, opt in ipairs(it.options) do
+        local b = w.buttons[i]
+        if not b then
+            b = Th:Button(w, "", 100, "button", 22)
+            w.buttons[i] = b
+        end
+        b.t:SetText(opt[2])
+        local bw = math.max(70, #opt[2] * 7 + 20)
+        b:SetWidth(bw)
+        b:ClearAllPoints(); b:SetPoint("TOPLEFT", x, -24)
+        x = x + bw + 4
+        local on = cur == opt[1]
+        b:SetKind(on and "primary" or "button")
+        if on then curDesc = opt[3] end
+        b.tip = opt[3]
+        b:SetScript("OnClick", function()
+            ns.settings[it.key] = opt[1]
+            if it.theme then Th:Refresh() end
+            Hub:Applied(it.key)
+            Hub:Render()
+        end)
+        b:Show()
+    end
+    for i = #it.options + 1, #w.buttons do w.buttons[i]:Hide() end
+    local h = 50
+    w.desc:ClearAllPoints(); w.desc:SetPoint("TOPLEFT", 4, -50)
+    if curDesc then
+        w.desc:SetText(curDesc)
+        h = h + estimateHeight(w.desc, curDesc, CONTENT_W - 12, 10) + 6
+    else
+        w.desc:SetText("")
+    end
+    return w, h + 4
+end
+
+-- Stepper: label, value, - and + buttons
+function B.step(parent, it)
+    local w = acquire("step", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f.label = Th:Text(f, 12, "text"); f.label:SetPoint("LEFT", 4, 0)
+        f.plus = Th:Button(f, "+", 26, "button", 22); f.plus:SetPoint("RIGHT", -4, 0)
+        f.value = Th:Text(f, 12, "accentHi", "CENTER"); f.value:SetPoint("RIGHT", f.plus, "LEFT", -4, 0); f.value:SetWidth(52)
+        f.minus = Th:Button(f, "-", 26, "button", 22); f.minus:SetPoint("RIGHT", f.value, "LEFT", -4, 0)
+        return f
+    end)
+    w:SetParent(parent)
+    w.label:SetText(it.label)
+    local function cur()
+        local v = ns.settings[it.key]
+        if v == nil and ns.defaults then v = ns.defaults[it.key] end
+        return v or 1
+    end
+    local function show()
+        local v = cur()
+        w.value:SetText(it.pct and (math.floor(v * 100 + 0.5) .. "%") or tostring(v))
+    end
+    local function nudge(d)
+        local v = cur() + d * it.step
+        v = math.max(it.min, math.min(it.max, math.floor(v / it.step + 0.5) * it.step))
+        ns.settings[it.key] = v
+        if it.theme then Th:Refresh() end
+        Hub:Applied(it.key)
+        show()
+    end
+    w.minus:SetScript("OnClick", function() nudge(-1) end)
+    w.plus:SetScript("OnClick", function() nudge(1) end)
+    show()
+    return w, 30
+end
+
+-- Slider: label + value on top, [-] track [+] underneath.
+--   it = { key, label, desc?, min, max, step, pct?, fmt?, values? (list of allowed values), theme?, onRelease? }
+-- onRelease: apply only when the drag ends (scale would otherwise resize the window under the cursor).
+local SL_W = CONTENT_W - 4 - 12 - 2 * 26 - 12
+function B.slider(parent, it)
+    local w = acquire("slider", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f.label = Th:Text(f, 12, "text"); f.label:SetPoint("TOPLEFT", 4, -4)
+        f.value = Th:Text(f, 12, "accentHi", "RIGHT"); f.value:SetPoint("TOPRIGHT", -6, -4)
+        f.desc = Th:Text(f, 10, "dim"); f.desc:SetPoint("TOPLEFT", 4, -20); f.desc:SetWidth(CONTENT_W - 16); f.desc:SetWordWrap(false)
+        f.minus = Th:Button(f, "-", 26, "button", 20)
+        f.plus = Th:Button(f, "+", 26, "button", 20)
+        f.s = CreateFrame("Slider", nil, f)
+        f.s:SetOrientation("HORIZONTAL")
+        f.s:SetSize(SL_W, 16)
+        f.s:EnableMouse(true)
+        f.s:SetHitRectInsets(0, 0, -6, -6)
+        f.track = f.s:CreateTexture(nil, "BACKGROUND"); f.track:SetHeight(4)
+        f.track:SetPoint("LEFT", 0, 0); f.track:SetPoint("RIGHT", 0, 0)
+        f.fill = f.s:CreateTexture(nil, "ARTWORK"); f.fill:SetHeight(4); f.fill:SetPoint("LEFT", 0, 0)
+        f.thumb = f.s:CreateTexture(nil, "OVERLAY"); f.thumb:SetSize(10, 16)
+        f.thumb:SetTexture("Interface\\Buttons\\WHITE8x8")
+        f.s:SetThumbTexture(f.thumb)
+        f.tickL = Th:Text(f, 9, "muted", "LEFT"); f.tickR = Th:Text(f, 9, "muted", "RIGHT")
+        return f
+    end)
+    w:SetParent(parent)
+    local values = it.values
+    local function cur()
+        local v = ns.settings[it.key]
+        if v == nil and ns.defaults then v = ns.defaults[it.key] end
+        return v or it.min or (values and values[1]) or 0
+    end
+    local function fmt(v)
+        if it.fmt then return it.fmt(v) end
+        if it.pct then return math.floor(v * 100 + 0.5) .. "%" end
+        return tostring(v)
+    end
+    -- slider position <-> setting value (lists use their index)
+    local smin, smax, sstep
+    if values then smin, smax, sstep = 1, #values, 1 else smin, smax, sstep = it.min, it.max, it.step end
+    local function toPos(v)
+        if not values then return v end
+        local best, bd = 1, math.huge
+        for i, x in ipairs(values) do if math.abs(x - v) < bd then best, bd = i, math.abs(x - v) end end
+        return best
+    end
+    local function fromPos(pos)
+        if values then return values[math.max(1, math.min(#values, math.floor(pos + 0.5)))] end
+        local v = math.floor((pos - smin) / sstep + 0.5) * sstep + smin
+        v = math.max(smin, math.min(smax, tonumber(("%.4f"):format(v))))
+        if v == math.floor(v) then v = math.floor(v) end -- whole numbers stay whole
+        return v
+    end
+    local hasDesc = it.desc and it.desc ~= ""
+    local top = hasDesc and -38 or -24
+    w.minus:ClearAllPoints(); w.minus:SetPoint("TOPLEFT", 4, top)
+    w.s:ClearAllPoints(); w.s:SetPoint("LEFT", w.minus, "RIGHT", 6, 0)
+    w.plus:ClearAllPoints(); w.plus:SetPoint("LEFT", w.s, "RIGHT", 6, 0)
+    w.tickL:ClearAllPoints(); w.tickL:SetPoint("TOPLEFT", w.s, "BOTTOMLEFT", 0, -2)
+    w.tickR:ClearAllPoints(); w.tickR:SetPoint("TOPRIGHT", w.s, "BOTTOMRIGHT", 0, -2)
+    w.label:SetText(it.label)
+    w.desc:SetText(hasDesc and it.desc or "")
+    w.tickL:SetText(fmt(values and values[1] or smin)); w.tickR:SetText(fmt(values and values[#values] or smax))
+    local bc = Th.C.border
+    w.track:SetColorTexture(bc[1], bc[2], bc[3], 1)
+    w.fill:SetColorTexture(A[1], A[2], A[3], 0.8)
+    w.thumb:SetVertexColor(A[1], A[2], A[3], 1)
+    local function paint(v)
+        w.value:SetText(fmt(v))
+        local frac = (toPos(v) - smin) / math.max(1e-9, smax - smin)
+        w.fill:SetWidth(math.max(1, SL_W * math.max(0, math.min(1, frac))))
+    end
+    local function apply(v, final)
+        if ns.settings[it.key] == v and not final then return end
+        ns.settings[it.key] = v
+        if it.theme and (final or not it.onRelease) then Th:Refresh() end
+        if final or not it.onRelease then Hub:Applied(it.key) end
+    end
+    w.s:SetScript("OnValueChanged", nil)
+    w.s:SetMinMaxValues(smin, smax)
+    w.s:SetValueStep(sstep)
+    if w.s.SetObeyStepOnDrag then w.s:SetObeyStepOnDrag(true) end
+    w.s:SetValue(toPos(cur()))
+    paint(cur())
+    w.s:SetScript("OnValueChanged", function(_, pos, user)
+        if user == false then return end
+        local v = fromPos(pos)
+        paint(v)
+        if it.onRelease then w.pending = v else apply(v) end
+    end)
+    w.s:SetScript("OnMouseDown", function() Hub.dragging = true end)
+    w.s:SetScript("OnMouseUp", function()
+        Hub.dragging = false
+        if w.pending ~= nil then local v = w.pending; w.pending = nil; apply(v, true) end
+    end)
+    local function nudge(d)
+        local v
+        if values then v = values[math.max(1, math.min(#values, toPos(cur()) + d))]
+        else v = fromPos(cur() + d * sstep) end
+        w.s:SetValue(toPos(v))
+        paint(v)
+        apply(v, true)
+    end
+    w.minus:SetScript("OnClick", function() nudge(-1) end)
+    w.plus:SetScript("OnClick", function() nudge(1) end)
+    return w, (hasDesc and 72 or 58)
+end
+
+function B.actions(parent, it)
+    local w = acquire("actions", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f.buttons = {}
+        return f
+    end)
+    w:SetParent(parent)
+    local x = 0
+    for i, def in ipairs(it.buttons) do
+        local b = w.buttons[i]
+        if not b then b = Th:Button(w, "", 150, "button", 26); w.buttons[i] = b end
+        b.t:SetText(def[1])
+        local bw = math.max(120, #def[1] * 7 + 24)
+        b:SetWidth(bw)
+        b:SetKind(def[3] and "primary" or "button")
+        b:ClearAllPoints(); b:SetPoint("TOPLEFT", x, 0)
+        b:SetScript("OnClick", function() def[2]() end)
+        b:Show()
+        x = x + bw + 6
+    end
+    for i = #it.buttons + 1, #w.buttons do w.buttons[i]:Hide() end
+    return w, 34
+end
+
+-- Detected addon: status dot, name, what it's for
+function B.addon(parent, it)
+    local w = acquire("addon", function()
+        local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+        Th:Paint(f, "panel")
+        f.dot = f:CreateTexture(nil, "ARTWORK"); f.dot:SetSize(8, 8); f.dot:SetPoint("TOPLEFT", 10, -12)
+        f.dot:SetTexture("Interface\\Buttons\\WHITE8x8")
+        f.name = Th:Text(f, 12, "text"); f.name:SetPoint("TOPLEFT", 26, -8)
+        f.state = Th:Text(f, 10, "dim", "RIGHT"); f.state:SetPoint("TOPRIGHT", -10, -9)
+        f.what = Th:Text(f, 10, "dim"); f.what:SetPoint("TOPLEFT", 26, -25); f.what:SetWidth(CONTENT_W - 50)
+        f.what:SetJustifyV("TOP"); f.what:SetWordWrap(true)
+        return f
+    end)
+    w:SetParent(parent)
+    local on = ns.Integrations and ns.Integrations.IsLoaded(it.a.addon)
+    w.dot:SetVertexColor(Th:Color(on and "good" or "muted"))
+    w.name:SetText(it.a.name)
+    w.state:SetText(on and Th:Wrap("good", "Loaded") or Th:Wrap("muted", "Not installed"))
+    w.what:SetText(it.a.what)
+    w:SetWidth(CONTENT_W - 4)
+    local h = 30 + estimateHeight(w.what, it.a.what, CONTENT_W - 50, 10)
+    return w, h + 8
+end
+
+local function classColor(cls)
+    local c = cls and RAID_CLASS_COLORS and RAID_CLASS_COLORS[cls]
+    if c then return c.r, c.g, c.b end
+    return Th:Color("text")
+end
+
+-- Generic stat cards: it.cards = { { label, value, tooltip }, ... } (up to 4)
+function B.stats(parent, it)
+    local w = acquire("stats", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f.cards = {}
+        local cw = (CONTENT_W - 4 - 30) / 4
+        for i = 1, 4 do
+            local c = CreateFrame("Frame", nil, f, "BackdropTemplate")
+            Th:Paint(c, "panel")
+            c:SetSize(cw, 58); c:SetPoint("TOPLEFT", (i - 1) * (cw + 10), 0)
+            c.label = Th:Text(c, 10, "muted"); c.label:SetPoint("TOPLEFT", 10, -9)
+            c.big = Th:Text(c, 16, i == 1 and "accentHi" or "text"); c.big:SetPoint("TOPLEFT", 10, -26)
+            c:EnableMouse(true)
+            c:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            f.cards[i] = c
+        end
+        return f
+    end)
+    w:SetParent(parent)
+    for i, c in ipairs(w.cards) do
+        local d = it.cards[i]
+        if d then
+            c.label:SetText(d[1]); c.big:SetText(d[2])
+            c:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_BOTTOM"); GameTooltip:SetText(d[1]); GameTooltip:AddLine(d[3] or "", 1, 1, 1, true); GameTooltip:Show()
+            end)
+            c:Show()
+        else c:Hide() end
+    end
+    return w, 66
+end
+
+-- Dashboard: one clickable card per tracked feature
+local function dashData()
+    return Hub:DashData()
+end
+function Hub:DashData()
+    local cards = {}
+    -- Loot
+    local LL, D = ns.LootLog, ns.Drops
+    if LL and ns.settings.lifetimeLoot ~= false then
+        local ahT, venT = LL:Totals(LL:Data("char"))
+        local se = D and D:Session()
+        local sAH = se and LL:Totals({ copper = se.copper, items = se.items }) or 0
+        local secs = se and math.max(60, time() - (se.start or time())) or 3600
+        cards[#cards + 1] = { page = "loot", tab = { "lootTab", "loot" }, icon = "Interface\\Icons\\INV_Misc_Bag_10", label = "LOOT (AH VALUE)",
+            big = gold(ahT), l1 = "Vendor value: " .. gold(venT), l2 = "This session: " .. gold(sAH) .. "  (" .. gold(sAH / secs * 3600) .. "/h)" }
+    end
+    -- Wealth
+    if ns.Wealth and ns.settings.wealth ~= false then
+        local ok, ch, ac = pcall(function() return ns.Wealth:Summary(), ns.Wealth:Account() end)
+        if ok then
+            local d = ns.Wealth:SessionChange()
+            cards[#cards + 1] = { page = "loot", tab = { "lootTab", "wealth" }, icon = "Interface\\Icons\\INV_Misc_Coin_01", label = "WEALTH",
+                big = gold(ch.total), l1 = "Account: " .. gold(ac.total),
+                l2 = "Gold this session: " .. (d == 0 and "--" or (d > 0 and Th:Wrap("good", "+" .. gold(d)) or Th:Wrap("bad", "-" .. gold(-d)))) }
+        end
+    end
+    -- Luck
+    if ns.Rolls and ns.settings.rolls ~= false then
+        local me = UnitName("player")
+        local v = ns.MMR and ns.MMR:Get(me)
+        local st = ns.Rolls:Scope("dungeon")[me]
+        local sm = st and ns.Rolls:Summary(st)
+        local tier = v and ns.MMR:Tier(v)
+        local grp = ns.Rolls:GroupNames()
+        local n = 0
+        if grp then for _ in pairs(grp.units) do n = n + 1 end end
+        cards[#cards + 1] = { page = "luck", tab = { "luckTab", "overview" }, icon = "Interface\\Icons\\INV_Misc_Dice_02", label = "LUCK MMR",
+            big = v and (v .. "  " .. Th:Wrap("dim", tier)) or "--",
+            l1 = "This session: " .. ((sm and sm.overallP) and (math.floor(sm.overallP * 100 + 0.5) .. "% (" .. ns.Rolls:Label(sm.overallP) .. ")") or "not enough rolls"),
+            l2 = grp and ("Party/raid: " .. n .. " players") or "Not in a group" }
+    end
+    -- Professions
+    local profs = {}
+    for name, prof in pairs(ns.char and ns.char.professions or {}) do
+        if type(prof) == "table" and prof.skill then profs[#profs + 1] = ("%s %d/%d"):format(name, prof.skill or 0, prof.maxSkill or 0) end
+    end
+    table.sort(profs)
+    cards[#cards + 1] = { page = "profs", icon = "Interface\\Icons\\Trade_BlackSmithing", label = "PROFESSIONS",
+        big = #profs > 0 and tostring(#profs) or "--", l1 = (profs[1] and (profs[1] .. (profs[2] and (", " .. profs[2]) or ""))) or "Open a profession once",
+        l2 = ns.PriceShare and (ns.PriceShare:RefreshedText(true):gsub("prices ", "Prices ", 1)) or "" }
+    -- Gear
+    local specs = {}
+    if ns.Gear and ns.Gear.SPECS then
+        for name, on in pairs(ns.char and type(ns.char.specs) == "table" and ns.char.specs or {}) do if on then specs[#specs + 1] = name end end
+    end
+    table.sort(specs)
+    cards[#cards + 1] = { page = "gearinfo", icon = "Interface\\Icons\\INV_Chest_Plate06", label = "GEAR",
+        big = #specs > 0 and tostring(#specs) .. (#specs == 1 and " spec" or " specs") or "All roles", l1 = table.concat(specs, ", "), l2 = "Stat priorities per spec" }
+    return cards
+end
+
+function B.dash(parent)
+    local cards = dashData()
+    local w = acquire("dash", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f.cards = {}
+        return f
+    end)
+    w:SetParent(parent)
+    local cw, ch = (CONTENT_W - 4 - 20) / 3, 96
+    for i, d in ipairs(cards) do
+        local c = w.cards[i]
+        if not c then
+            c = CreateFrame("Button", nil, w, "BackdropTemplate")
+            Th:Paint(c, "panel")
+            c:SetSize(cw, ch)
+            c.hl = Th:Hover(c)
+            c.icon = c:CreateTexture(nil, "ARTWORK"); c.icon:SetSize(20, 20); c.icon:SetPoint("TOPRIGHT", -10, -8)
+            c.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            c.label = Th:Text(c, 10, "muted"); c.label:SetPoint("TOPLEFT", 12, -10)
+            c.big = Th:Text(c, 17, "accentHi"); c.big:SetPoint("TOPLEFT", 12, -28); c.big:SetWidth(cw - 20); c.big:SetWordWrap(false)
+            c.l1 = Th:Text(c, 10, "dim"); c.l1:SetPoint("TOPLEFT", 12, -54); c.l1:SetWidth(cw - 20); c.l1:SetWordWrap(false)
+            c.l2 = Th:Text(c, 10, "dim"); c.l2:SetPoint("TOPLEFT", 12, -70); c.l2:SetWidth(cw - 20); c.l2:SetWordWrap(false)
+            c:SetScript("OnEnter", function(self) self:SetBackdropBorderColor(Th:Color("accent")) end)
+            c:SetScript("OnLeave", function(self) Th:Paint(self, "panel") end)
+            w.cards[i] = c
+        end
+        local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
+        c:ClearAllPoints(); c:SetPoint("TOPLEFT", col * (cw + 10), -row * (ch + 10))
+        c.icon:SetTexture(d.icon); c.label:SetText(d.label); c.big:SetText(d.big or "")
+        c.l1:SetText(d.l1 or ""); c.l2:SetText(d.l2 or "")
+        c.page = d.page
+        c:SetScript("OnClick", function()
+            if d.tab then Hub[d.tab[1]] = d.tab[2] end
+            Hub:Open(d.page)
+        end)
+        c:Show()
+    end
+    for i = #cards + 1, #w.cards do w.cards[i]:Hide() end
+    local rows = math.ceil(#cards / 3)
+    return w, rows * (ch + 10)
+end
+
+-- One profession: skill bar, cheapest next skill-ups, most profitable crafts
+function B.profpanel(parent, it)
+    local w = acquire("profpanel", function()
+        local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+        Th:Paint(f, "panel")
+        f.title = Th:Text(f, 13, "text"); f.title:SetPoint("TOPLEFT", 12, -10)
+        f.skill = Th:Text(f, 11, "dim", "RIGHT"); f.skill:SetPoint("TOPRIGHT", -12, -11)
+        f.track = f:CreateTexture(nil, "ARTWORK"); f.track:SetPoint("TOPLEFT", 12, -30); f.track:SetPoint("TOPRIGHT", -12, -30); f.track:SetHeight(4)
+        f.fill = f:CreateTexture(nil, "OVERLAY"); f.fill:SetPoint("TOPLEFT", f.track, "TOPLEFT"); f.fill:SetHeight(4)
+        local half = (CONTENT_W - 4 - 36) / 2
+        f.h1 = Th:Text(f, 10, "muted"); f.h1:SetPoint("TOPLEFT", 12, -42); f.h1:SetText("CHEAPEST SKILL-UPS (per point)")
+        f.h2 = Th:Text(f, 10, "muted"); f.h2:SetPoint("TOPLEFT", 24 + half, -42); f.h2:SetText("MOST PROFITABLE")
+        f.a, f.b = {}, {}
+        for i = 1, 3 do
+            local an = Th:Text(f, 11, "text"); an:SetPoint("TOPLEFT", 12, -42 - i * 17); an:SetWidth(half - 70); an:SetWordWrap(false)
+            local av = Th:Text(f, 11, "accentHi", "RIGHT"); av:SetPoint("TOPRIGHT", f, "TOPLEFT", 12 + half, -42 - i * 17)
+            local bn = Th:Text(f, 11, "text"); bn:SetPoint("TOPLEFT", 24 + half, -42 - i * 17); bn:SetWidth(half - 70); bn:SetWordWrap(false)
+            local bv = Th:Text(f, 11, "good", "RIGHT"); bv:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -42 - i * 17)
+            f.a[i] = { an, av }; f.b[i] = { bn, bv }
+        end
+        return f
+    end)
+    w:SetParent(parent)
+    local prof = ns.char.professions[it.name] or {}
+    w.title:SetText(it.name)
+    w.skill:SetText(("%d / %d"):format(prof.skill or 0, prof.maxSkill or 0))
+    local tc = Th.C.border
+    w.track:SetColorTexture(tc[1], tc[2], tc[3], 1)
+    w.fill:SetColorTexture(A[1], A[2], A[3], 1)
+    local frac = (prof.maxSkill or 0) > 0 and math.min(1, (prof.skill or 0) / prof.maxSkill) or 0
+    w.fill:SetWidth(math.max(1, (CONTENT_W - 28) * frac))
+    local okA, ups = pcall(ns.GetSkillUps, ns, it.name)
+    local okB, profit = pcall(ns.GetProfitable, ns, it.name)
+    for i = 1, 3 do
+        local e = okA and ups and ups[i]
+        w.a[i][1]:SetText(e and (e.recipe and e.recipe.name or "?") or (i == 1 and "|cff777777nothing gives skill|r" or ""))
+        w.a[i][2]:SetText(e and e.perPoint and gold(e.perPoint) or "")
+        local g = okB and profit and profit[i]
+        w.b[i][1]:SetText(g and (g.recipe and g.recipe.name or "?") or (i == 1 and "|cff777777no profitable crafts|r" or ""))
+        w.b[i][2]:SetText(g and g.profit and ("+" .. gold(g.profit)) or "")
+    end
+    return w, 42 + 3 * 17 + 14
+end
+
+-- Line chart. it = { key = range setting on Hub, series = { { name, color = {r,g,b}, points = { {label, v} } } },
+--   fmt = function(v) -> text, stats = "one line under the chart", empty = "no data text" }
+local CH_W, CH_H, CH_L = CONTENT_W - 4, 196, 64     -- widget size, left label column
+local RANGES = { { "session", "Session" }, { "daily", "Daily" }, { "weekly", "Weekly" } }
+function B.chart(parent, it)
+    local w = acquire("chart", function()
+        local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+        Th:Paint(f, "panel")
+        f.title = Th:Text(f, 12, "text"); f.title:SetPoint("TOPLEFT", 12, -10)
+        f.rb = {}
+        for i, r in ipairs(RANGES) do
+            local b = Th:Button(f, r[2], 64, "button", 20)
+            Th:Style(b.t, 10)
+            b:SetPoint("TOPRIGHT", -10 - (#RANGES - i) * 68, -7)
+            b.range = r[1]
+            f.rb[i] = b
+        end
+        f.plot = CreateFrame("Frame", nil, f)
+        f.plot:SetPoint("TOPLEFT", CH_L, -38); f.plot:SetSize(CH_W - CH_L - 16, CH_H - 38 - 50)
+        f.grid, f.ylab = {}, {}
+        for i = 1, 3 do
+            local g = f.plot:CreateTexture(nil, "BACKGROUND"); g:SetHeight(1)
+            f.grid[i] = g
+            f.ylab[i] = Th:Text(f, 9, "muted", "RIGHT")
+        end
+        f.xl = Th:Text(f, 9, "muted", "LEFT"); f.xr = Th:Text(f, 9, "muted", "RIGHT"); f.xm = Th:Text(f, 9, "muted", "CENTER")
+        f.legend = Th:Text(f, 10, "dim", "LEFT"); f.legend:SetPoint("BOTTOMLEFT", 12, 26)
+        f.stats = Th:Text(f, 11, "text", "LEFT"); f.stats:SetPoint("BOTTOMLEFT", 12, 9); f.stats:SetWidth(CH_W - 24); f.stats:SetWordWrap(false)
+        f.empty = Th:Text(f.plot, 11, "muted", "CENTER"); f.empty:SetPoint("CENTER")
+        f.lines, f.dots = {}, {}
+        return f
+    end)
+    w:SetParent(parent)
+    w.title:SetText(it.title or "")
+    local cur = Hub[it.key] or "daily"
+    for _, b in ipairs(w.rb) do
+        b:SetKind(b.range == cur and "primary" or "button")
+        b:SetScript("OnClick", function() Hub[it.key] = b.range; Hub:Render() end)
+    end
+    local pw, ph = CH_W - CH_L - 16, CH_H - 38 - 50
+    -- range of values
+    local lo, hi, n = math.huge, -math.huge, 0
+    for _, s in ipairs(it.series) do
+        for _, p in ipairs(s.points) do lo = math.min(lo, p.v); hi = math.max(hi, p.v); n = math.max(n, #s.points) end
+    end
+    for _, l in pairs(w.lines) do if l then l:Hide() end end
+    for _, d in ipairs(w.dots) do d:Hide() end
+    local bc = Th.C.border
+    for i, g in ipairs(w.grid) do
+        local y = (i - 1) / 2 * ph
+        g:ClearAllPoints(); g:SetPoint("BOTTOMLEFT", w.plot, "BOTTOMLEFT", 0, y); g:SetPoint("BOTTOMRIGHT", w.plot, "BOTTOMRIGHT", 0, y)
+        g:SetColorTexture(bc[1], bc[2], bc[3], 0.6)
+        w.ylab[i]:ClearAllPoints(); w.ylab[i]:SetPoint("RIGHT", w.plot, "BOTTOMLEFT", -6, y)
+    end
+    if n == 0 then
+        w.empty:SetText(it.empty or "No history yet. It fills in as you play.")
+        for _, l in ipairs(w.ylab) do l:SetText("") end
+        w.xl:SetText(""); w.xr:SetText(""); w.xm:SetText("")
+        w.legend:SetText(""); w.stats:SetText(it.stats or "")
+        return w, CH_H
+    end
+    w.empty:SetText("")
+    if hi == lo then local pad = math.max(1, math.abs(hi) * 0.05); lo, hi = lo - pad, hi + pad end
+    local fmt = it.fmt or tostring
+    for i = 1, 3 do w.ylab[i]:SetText(fmt(lo + (hi - lo) * (i - 1) / 2)) end
+    -- x labels from the longest series
+    local longest = it.series[1].points
+    for _, s in ipairs(it.series) do if #s.points > #longest then longest = s.points end end
+    w.xl:ClearAllPoints(); w.xl:SetPoint("TOPLEFT", w.plot, "BOTTOMLEFT", 0, -4); w.xl:SetText(longest[1].label or "")
+    w.xr:ClearAllPoints(); w.xr:SetPoint("TOPRIGHT", w.plot, "BOTTOMRIGHT", 0, -4); w.xr:SetText(#longest > 1 and longest[#longest].label or "")
+    w.xm:ClearAllPoints(); w.xm:SetPoint("TOP", w.plot, "BOTTOM", 0, -4)
+    w.xm:SetText(#longest > 2 and longest[math.floor((#longest + 1) / 2)].label or "")
+    local li, di = 0, 0
+    local legend = {}
+    for _, s in ipairs(it.series) do
+        local col = s.color or { A[1], A[2], A[3] }
+        if #it.series > 1 then legend[#legend + 1] = ("|cff%02x%02x%02x— %s|r"):format(math.floor(col[1] * 255), math.floor(col[2] * 255), math.floor(col[3] * 255), s.name) end
+        local pts = s.points
+        local m = #pts
+        local function xy(i)
+            local x = (m == 1) and pw / 2 or (i - 1) / (m - 1) * pw
+            return x, (pts[i].v - lo) / (hi - lo) * ph
+        end
+        for i = 1, m do
+            local x, y = xy(i)
+            if i > 1 and w.plot.CreateLine then
+                li = li + 1
+                local l = w.lines[li]
+                if not l then l = w.plot:CreateLine(nil, "ARTWORK"); w.lines[li] = l end
+                if l then
+                    local x0, y0 = xy(i - 1)
+                    l:SetThickness(2)
+                    l:SetColorTexture(col[1], col[2], col[3], 0.95)
+                    l:SetStartPoint("BOTTOMLEFT", w.plot, x0, y0); l:SetEndPoint("BOTTOMLEFT", w.plot, x, y)
+                    l:Show()
+                else li = li - 1 end
+            end
+            -- dot + hover target (skip dots on dense session lines except the last)
+            if m <= 60 or i == m then
+                di = di + 1
+                local d = w.dots[di]
+                if not d then
+                    d = CreateFrame("Frame", nil, w.plot)
+                    d:SetSize(12, 12)
+                    d.tex = d:CreateTexture(nil, "OVERLAY"); d.tex:SetSize(5, 5); d.tex:SetPoint("CENTER")
+                    d.tex:SetTexture("Interface\\Buttons\\WHITE8x8")
+                    d:EnableMouse(true)
+                    d:SetScript("OnLeave", function() GameTooltip:Hide() end)
+                    w.dots[di] = d
+                end
+                d:ClearAllPoints(); d:SetPoint("CENTER", w.plot, "BOTTOMLEFT", x, y)
+                d.tex:SetVertexColor(col[1], col[2], col[3], 1)
+                local p = pts[i]
+                d:SetScript("OnEnter", function(self)
+                    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                    GameTooltip:SetText(p.label or "")
+                    GameTooltip:AddDoubleLine(s.name or "", fmt(p.v), col[1], col[2], col[3], 1, 1, 1)
+                    GameTooltip:Show()
+                end)
+                d:Show()
+            end
+        end
+    end
+    w.legend:SetText(table.concat(legend, "    "))
+    w.stats:SetText(it.stats or "")
+    return w, CH_H
+end
+
+local function signed(v, fmt)
+    if not v then return "--" end
+    if v > 0 then return Th:Wrap("good", "+" .. fmt(v)) end
+    if v < 0 then return Th:Wrap("bad", "-" .. fmt(-v)) end
+    return fmt(0)
+end
+
+function Hub:WealthChart()
+    local Hi = ns.History
+    if not Hi then return nil end
+    local range = Hub.wealthRange or "daily"
+    local scope = Hub.wealthScope or "char"
+    local pts = Hi:Wealth(range, scope)
+    local daily = Hi:Wealth("daily", scope)
+    local peak
+    for _, p in ipairs(daily) do if not peak or p.v > peak then peak = p.v end end
+    local sess = Hi:Wealth("session", scope)
+    local sChange = #sess >= 2 and (sess[#sess].v - sess[1].v) or nil
+    local stats = ("Session %s    Today %s    7 days %s    30 days %s    Peak %s"):format(
+        signed(sChange, gold), signed(Hi.Change(daily, 1), gold), signed(Hi.Change(daily, 7), gold),
+        signed(Hi.Change(daily, 30), gold), peak and gold(peak) or "--")
+    return { t = "chart", key = "wealthRange", title = (scope == "account" and "Account" or (UnitName("player") or "Character")) .. " wealth",
+        series = { { name = "Total", points = pts } }, fmt = function(v) return gold(v) end, stats = stats,
+        empty = range == "session" and "No changes yet this session." or "History starts today; check back tomorrow for a line." }
+end
+
+function Hub:MMRChart()
+    local Hi = ns.History
+    if not Hi then return nil end
+    local range = Hub.mmrRange or "daily"
+    local c, a = Hi:MMR(range)
+    local series = {}
+    local gc = Th.C.good
+    if ns.MMR and ns.MMR:Enabled("char") then series[#series + 1] = { name = "Character", points = c } end
+    if ns.MMR and ns.MMR:Enabled("account") then series[#series + 1] = { name = "Account", points = a, color = { gc[1], gc[2], gc[3] } } end
+    if #series == 0 then return { t = "text", text = "Luck MMR is turned off." } end
+    local main = series[1].points
+    local dc = (series[1].name == "Character") and select(1, Hi:MMR("daily")) or select(2, Hi:MMR("daily"))
+    local peak, low
+    for _, p in ipairs(dc) do peak = math.max(peak or p.v, p.v); low = math.min(low or p.v, p.v) end
+    local function n(v) return tostring(math.floor(v + 0.5)) end
+    local sc, sa = Hi:MMR("session")
+    local s1 = (series[1].name == "Character") and sc or sa
+    local stats = ("Now %s    Session %s    7 days %s    30 days %s    Peak %s    Low %s"):format(
+        main[#main] and n(main[#main].v) or "--", signed(#s1 >= 2 and (s1[#s1].v - s1[1].v) or nil, n),
+        signed(Hi.Change(dc, 7), n), signed(Hi.Change(dc, 30), n), peak and n(peak) or "--", low and n(low) or "--")
+    return { t = "chart", key = "mmrRange", title = "Luck MMR history", series = series, fmt = n, stats = stats,
+        empty = range == "session" and "No rolls yet this session." or "History starts today; check back tomorrow for a line." }
+end
+
+-- Loot totals: AH value | Vendor value | Coins | Looted
+local function qcolor(q)
+    local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q or 1]
+    if c then return c.r, c.g, c.b end
+    return 1, 1, 1
+end
+local function itemIcon(id) return id and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id) or "Interface\\Icons\\INV_Misc_QuestionMark" end
+
+function B.lootcards(parent, it)
+    local w = acquire("lootcards", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f.cards = {}
+        local cw = (CONTENT_W - 4 - 30) / 4
+        for i = 1, 4 do
+            local c = CreateFrame("Frame", nil, f, "BackdropTemplate")
+            Th:Paint(c, "panel")
+            c:SetSize(cw, 58); c:SetPoint("TOPLEFT", (i - 1) * (cw + 10), 0)
+            c.label = Th:Text(c, 10, "muted"); c.label:SetPoint("TOPLEFT", 10, -9)
+            c.big = Th:Text(c, 16, i == 1 and "accentHi" or "text"); c.big:SetPoint("TOPLEFT", 10, -26)
+            c:EnableMouse(true)
+            f.cards[i] = c
+        end
+        return f
+    end)
+    w:SetParent(parent)
+    local LL, d = ns.LootLog, it.data
+    local ahT, venT = LL:Totals(d)
+    local corpses = 0
+    for _, m in pairs(d.mobs) do corpses = corpses + (m.k or 0) end
+    local vals = {
+        { "AH VALUE", gold(ahT), "Every item at its AH price after the cut (vendor price if it can't be sold there), plus coins." },
+        { "VENDOR VALUE", gold(venT), "Every item at vendor price, plus coins." },
+        { "COINS", gold(d.copper), "Coins looted." },
+        { "CORPSES LOOTED", tostring(corpses), "Since " .. date("%b %d, %Y", d.start or time()) .. (it.scope == "account" and ", all characters" or "") },
+    }
+    for i, c in ipairs(w.cards) do
+        c.label:SetText(vals[i][1]); c.big:SetText(vals[i][2])
+        c:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM"); GameTooltip:SetText(vals[i][1]:lower():gsub("^%l", string.upper))
+            GameTooltip:AddLine(vals[i][3], 1, 1, 1, true); GameTooltip:Show()
+        end)
+        c:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    return w, 66
+end
+
+local LCOL = { qty = 380, ah = 470, ven = 560 }
+function B.loothead(parent)
+    local w = acquire("loothead", function()
+        local f = CreateFrame("Frame", nil, parent)
+        local function h(x, txt, j)
+            local t = Th:Text(f, 10, "muted", j or "RIGHT")
+            if j == "LEFT" then t:SetPoint("LEFT", x, 0) else t:SetPoint("RIGHT", f, "LEFT", x, 0) end
+            t:SetText(txt)
+        end
+        h(30, "Item", "LEFT"); h(LCOL.qty, "Looted"); h(LCOL.ah, "AH value"); h(LCOL.ven, "Vendor")
+        return f
+    end)
+    w:SetParent(parent)
+    return w, 18
+end
+
+function B.lootrow(parent, it)
+    local w = acquire("lootrow", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f:EnableMouse(true)
+        f.hl = Th:Hover(f)
+        f.icon = f:CreateTexture(nil, "ARTWORK"); f.icon:SetSize(20, 20); f.icon:SetPoint("LEFT", 4, 0)
+        f.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+        f.name = Th:Text(f, 12, "none"); f.name:SetPoint("LEFT", 30, 0); f.name:SetWidth(290); f.name:SetWordWrap(false)
+        f.qty = Th:Text(f, 11, "dim", "RIGHT"); f.qty:SetPoint("RIGHT", f, "LEFT", LCOL.qty, 0)
+        f.ah = Th:Text(f, 12, "accentHi", "RIGHT"); f.ah:SetPoint("RIGHT", f, "LEFT", LCOL.ah, 0)
+        f.ven = Th:Text(f, 11, "dim", "RIGHT"); f.ven:SetPoint("RIGHT", f, "LEFT", LCOL.ven, 0)
+        return f
+    end)
+    w:SetParent(parent)
+    if it.grey then
+        local g = it.grey
+        w.icon:SetTexture(itemIcon(g.best))
+        w.name:SetText("Grey items  |cff888888(" .. g.kinds .. " kinds)|r"); w.name:SetTextColor(qcolor(0))
+        w.qty:SetText("x" .. g.n); w.ah:SetText(gold(g.value)); w.ven:SetText(gold(g.value))
+        w:SetScript("OnMouseUp", nil)
+        w:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText("Grey items", 0.62, 0.62, 0.62)
+            GameTooltip:AddDoubleLine(g.n .. " looted", gold(g.value) .. " at vendor", 0.8, 0.8, 0.8, 1, 1, 1)
+            for i = 1, math.min(12, #g.list) do
+                local e = g.list[i]
+                local nm = (ns:ItemInfo(e.id) or {}).name or (ns.Drops and ns.Drops:Item(e.id).name) or ("item:" .. e.id)
+                GameTooltip:AddDoubleLine(nm .. " x" .. e.n, gold(e.value), 0.62, 0.62, 0.62, 0.8, 0.8, 0.8)
+            end
+            if #g.list > 12 then GameTooltip:AddLine("+" .. (#g.list - 12) .. " more", 0.5, 0.5, 0.5) end
+            GameTooltip:Show()
+        end)
+    else
+        local r = it.r
+        local nm = (ns.Drops and ns.Drops:Item(r.id).name) or ("item:" .. r.id)
+        w.icon:SetTexture(itemIcon(r.id))
+        w.name:SetText(nm); w.name:SetTextColor(qcolor(r.quality))
+        w.qty:SetText("x" .. r.n); w.ah:SetText(gold(r.ah)); w.ven:SetText(gold(r.vendor))
+        w:SetScript("OnMouseUp", function() if IsAltKeyDown and IsAltKeyDown() and ns.ShowWowhead then ns.ShowWowhead("item", r.id) end end)
+        w:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetItemByID(r.id)
+            GameTooltip:AddLine("Alt-click: Wowhead", 0.55, 0.55, 0.6)
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddDoubleLine("Looted", "x" .. r.n, 0.8, 0.8, 0.8, 1, 1, 1)
+            GameTooltip:AddDoubleLine("AH value", gold(r.ah), 0.8, 0.8, 0.8, 1, 1, 1)
+            GameTooltip:AddDoubleLine("Vendor value", gold(r.vendor), 0.8, 0.8, 0.8, 1, 1, 1)
+            GameTooltip:Show()
+        end)
+    end
+    w:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return w, 26
+end
+
+-- One mob: title bar (name x corpses, value) and an icon grid with counts, greys as one icon
+local ICON, GAP = 34, 4
+function B.mobpanel(parent, it)
+    local w = acquire("mobpanel", function()
+        local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+        Th:Paint(f, "panel")
+        f.title = Th:Text(f, 12, "text"); f.title:SetPoint("TOPLEFT", 10, -8)
+        f.value = Th:Text(f, 12, "accentHi", "RIGHT"); f.value:SetPoint("TOPRIGHT", -10, -8)
+        f.icons = {}
+        return f
+    end)
+    w:SetParent(parent)
+    local e, LL = it.e, ns.LootLog
+    local name
+    if e.npc == LL.OTHER then name = "Other (chests, fishing, containers)"
+    else
+        local c = ns.Drops and ns.Drops:Classic(e.npc)
+        name = (c and c.name) or e.m.name or ("NPC " .. e.npc)
+    end
+    w.title:SetText(name .. ((e.m.k or 0) > 0 and ("  |cff888888x" .. e.m.k .. "|r") or ""))
+    w.value:SetText(gold(e.ah) .. "  |cff999999vendor " .. gold(e.vendor) .. "|r")
+    local rows, grey = LL:Rows(e.m.items, true)
+    local cells = {}
+    for _, r in ipairs(rows) do cells[#cells + 1] = { id = r.id, n = r.n, q = r.quality, ah = r.ah, vendor = r.vendor } end
+    if grey then cells[#cells + 1] = { grey = grey, id = grey.best, n = grey.n, q = 0, ah = grey.value, vendor = grey.value } end
+    if (e.m.copper or 0) > 0 then cells[#cells + 1] = { coins = e.m.copper } end
+    local perRow = math.max(1, math.floor((CONTENT_W - 24) / (ICON + GAP)))
+    for i, cell in ipairs(cells) do
+        local b = w.icons[i]
+        if not b then
+            b = CreateFrame("Frame", nil, w, "BackdropTemplate")
+            b:SetSize(ICON, ICON)
+            b:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+            b.tex = b:CreateTexture(nil, "ARTWORK"); b.tex:SetPoint("TOPLEFT", 1, -1); b.tex:SetPoint("BOTTOMRIGHT", -1, 1)
+            b.tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+            b.count = b:CreateFontString(nil, "OVERLAY"); b.count:SetPoint("BOTTOMRIGHT", -2, 2)
+            b:EnableMouse(true)
+            b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            w.icons[i] = b
+        end
+        local col, row = (i - 1) % perRow, math.floor((i - 1) / perRow)
+        b:ClearAllPoints(); b:SetPoint("TOPLEFT", 10 + col * (ICON + GAP), -28 - row * (ICON + GAP))
+        b.count:SetFont(Th:FontPath(), 10, "OUTLINE")
+        if cell.coins then
+            b.tex:SetTexture("Interface\\Icons\\INV_Misc_Coin_01"); b:SetBackdropBorderColor(1, 0.82, 0, 1)
+            b.count:SetText("")
+        else
+            b.tex:SetTexture(itemIcon(cell.id))
+            local r, g, bb = qcolor(cell.q); b:SetBackdropBorderColor(r, g, bb, 1)
+            b.count:SetText(cell.n > 1 and tostring(cell.n) or "")
+        end
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            if cell.coins then
+                GameTooltip:SetText("Coins"); GameTooltip:AddLine(gold(cell.coins), 1, 1, 1)
+            elseif cell.grey then
+                GameTooltip:SetText("Grey items", 0.62, 0.62, 0.62)
+                GameTooltip:AddDoubleLine(cell.n .. " looted", gold(cell.ah) .. " at vendor", 0.8, 0.8, 0.8, 1, 1, 1)
+            else
+                GameTooltip:SetItemByID(cell.id)
+                GameTooltip:AddLine(" ")
+                GameTooltip:AddDoubleLine("Looted", "x" .. cell.n, 0.8, 0.8, 0.8, 1, 1, 1)
+                GameTooltip:AddDoubleLine("AH value", gold(cell.ah), 0.8, 0.8, 0.8, 1, 1, 1)
+                GameTooltip:AddDoubleLine("Vendor value", gold(cell.vendor), 0.8, 0.8, 0.8, 1, 1, 1)
+                local k = e.m.k or 0
+                if k > 0 and e.npc ~= LL.OTHER then
+                    local pct = math.min(1, cell.n / k) * 100
+                    GameTooltip:AddDoubleLine("Your rate", ("%.1f%%  (%d in %d corpses)"):format(pct, cell.n, k), 0.8, 0.8, 0.8, 0.4, 1, 0.5)
+                    local c = ns.Drops and ns.Drops:Classic(e.npc)
+                    local cd = c and c.drops[cell.id]
+                    if cd then GameTooltip:AddDoubleLine("Database rate", ("%.2f%%"):format(cd.p * 100), 0.8, 0.8, 0.8, 1, 1, 1) end
+                end
+            end
+            GameTooltip:Show()
+        end)
+        b:Show()
+    end
+    for i = #cells + 1, #w.icons do w.icons[i]:Hide() end
+    local rowsN = math.max(1, math.ceil(#cells / perRow))
+    return w, 34 + rowsN * (ICON + GAP) + 4
+end
+
+-- Two summary cards: this character | account
+function B.wealth(parent, it)
+    local w = acquire("wealth", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f.cards = {}
+        local cw = (CONTENT_W - 4 - 10) / 2
+        for i = 1, 2 do
+            local c = CreateFrame("Frame", nil, f, "BackdropTemplate")
+            Th:Paint(c, "panel")
+            c:SetSize(cw, 118); c:SetPoint("TOPLEFT", (i - 1) * (cw + 10), 0)
+            c.label = Th:Text(c, 10, "muted"); c.label:SetPoint("TOPLEFT", 12, -10)
+            c.total = Th:Text(c, 20, "accentHi"); c.total:SetPoint("TOPLEFT", 12, -26)
+            c.lines = {}
+            for j = 1, 4 do
+                local l = Th:Text(c, 11, "dim"); l:SetPoint("TOPLEFT", 12, -52 - (j - 1) * 15)
+                local v = Th:Text(c, 11, "text", "RIGHT"); v:SetPoint("TOPRIGHT", -12, -52 - (j - 1) * 15)
+                c.lines[j] = { l = l, v = v }
+            end
+            f.cards[i] = c
+        end
+        return f
+    end)
+    w:SetParent(parent)
+    local ch, ac = it.char, it.acct
+    local function fill(c, label, total, rows)
+        c.label:SetText(label:upper())
+        c.total:SetText(gold(total))
+        for j, ln in ipairs(c.lines) do
+            local r = rows[j]
+            ln.l:SetText(r and r[1] or ""); ln.v:SetText(r and r[2] or "")
+        end
+    end
+    local delta = ns.Wealth:SessionChange()
+    local dtxt = delta == 0 and "--" or ((delta > 0 and Th:Wrap("good", "+" .. gold(delta))) or Th:Wrap("bad", "-" .. gold(-delta)))
+    fill(w.cards[1], ch.name or "This character", ch.total, {
+        { "Gold", gold(ch.gold) }, { "Bags", gold(ch.bags) },
+        { "Bank", ch.bankAt and gold(ch.bank) or Th:Wrap("muted", "visit a bank") },
+        { "Gold this session", dtxt },
+    })
+    fill(w.cards[2], "Account  ·  " .. #ac.chars .. (#ac.chars == 1 and " character" or " characters"), ac.total, {
+        { "Gold", gold(ac.gold) }, { "Bags", gold(ac.bags) }, { "Bank", gold(ac.bank) },
+        ac.warband > 0 and { "Warband bank", gold(ac.warband) } or nil,
+    })
+    return w, 124
+end
+
+local CH_X = { 0, 200, 290, 380, 470 } -- name, gold, items, total, updated
+function B.charhead(parent)
+    local w = acquire("charhead", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f.c = {}
+        for i, lbl in ipairs({ "Character", "Gold", "Items", "Total", "Updated" }) do
+            local t = Th:Text(f, 10, "muted", i == 1 and "LEFT" or "RIGHT")
+            if i == 1 then t:SetPoint("LEFT", 6, 0) else t:SetPoint("RIGHT", f, "LEFT", CH_X[i] + 80, 0) end
+            t:SetText(lbl)
+            f.c[i] = t
+        end
+        return f
+    end)
+    w:SetParent(parent)
+    return w, 18
+end
+
+function B.charrow(parent, it)
+    local w = acquire("charrow", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f.hl = Th:Hover(f)
+        f:EnableMouse(true)
+        f.c = {}
+        for i = 1, 5 do
+            local t = Th:Text(f, 11, i == 5 and "muted" or "text", i == 1 and "LEFT" or "RIGHT")
+            if i == 1 then t:SetPoint("LEFT", 6, 0); t:SetWidth(190); t:SetWordWrap(false)
+            else t:SetPoint("RIGHT", f, "LEFT", CH_X[i] + 80, 0) end
+            f.c[i] = t
+        end
+        f.me = f:CreateTexture(nil, "ARTWORK"); f.me:SetPoint("TOPLEFT"); f.me:SetPoint("BOTTOMLEFT"); f.me:SetWidth(2)
+        return f
+    end)
+    w:SetParent(parent)
+    local c = it.c
+    w.c[1]:SetText(c.name or "?"); w.c[1]:SetTextColor(classColor(c.class))
+    w.c[2]:SetText(gold(c.gold)); w.c[3]:SetText(gold(c.bags + c.bank)); w.c[4]:SetText(gold(c.total))
+    w.c[4]:SetTextColor(Th:Color("accentHi"))
+    w.c[5]:SetText(ago(c.at or c.bankAt))
+    local me = ns.LootLog and c.key == ns.LootLog.CharKey()
+    w.me:SetColorTexture(A[1], A[2], A[3], me and 1 or 0)
+    w:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(c.name or "?")
+        GameTooltip:AddDoubleLine("Gold", gold(c.gold), 0.8, 0.8, 0.8, 1, 1, 1)
+        GameTooltip:AddDoubleLine("Bags", gold(c.bags), 0.8, 0.8, 0.8, 1, 1, 1)
+        GameTooltip:AddDoubleLine("Bank", c.bankAt and gold(c.bank) or "not seen yet", 0.8, 0.8, 0.8, 1, 1, 1)
+        if c.bankAt then GameTooltip:AddLine("Bank seen " .. ago(c.bankAt), 0.55, 0.55, 0.6) end
+        GameTooltip:Show()
+    end)
+    w:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return w, 22
+end
+
+function B.itemrow(parent, it)
+    local w = acquire("itemrow", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f.hl = Th:Hover(f)
+        f:EnableMouse(true)
+        f.icon = f:CreateTexture(nil, "ARTWORK"); f.icon:SetSize(18, 18); f.icon:SetPoint("LEFT", 4, 0)
+        f.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+        f.name = Th:Text(f, 11, "none"); f.name:SetPoint("LEFT", f.icon, "RIGHT", 6, 0); f.name:SetWidth(260); f.name:SetWordWrap(false)
+        f.who = Th:Text(f, 10, "muted"); f.who:SetPoint("LEFT", 300, 0); f.who:SetWidth(150); f.who:SetWordWrap(false)
+        f.value = Th:Text(f, 11, "text", "RIGHT"); f.value:SetPoint("RIGHT", -6, 0)
+        return f
+    end)
+    w:SetParent(parent)
+    local e = it.e
+    local info = ns:ItemInfo(e.id)
+    local q = (info and info.quality) or 1
+    local qc = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
+    w.icon:SetTexture(C_Item.GetItemIconByID and C_Item.GetItemIconByID(e.id) or "Interface\\Icons\\INV_Misc_QuestionMark")
+    w.name:SetText(((info and info.name) or ("item:" .. e.id)) .. (e.n > 1 and ("  |cff999999x" .. e.n .. "|r") or ""))
+    if qc then w.name:SetTextColor(qc.r, qc.g, qc.b) else w.name:SetTextColor(Th:Color("text")) end
+    local names = {}
+    for n in pairs(e.who) do names[#names + 1] = n end
+    table.sort(names)
+    w.who:SetText(table.concat(names, ", ") .. (e.bound and "  (bound)" or ""))
+    w.value:SetText(gold(e.value))
+    w:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetItemByID(e.id)
+        GameTooltip:AddDoubleLine("Value here", gold(e.value), 0.8, 0.8, 0.8, 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    w:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return w, 22
+end
+
+-- Segmented page tabs (stored in Hub[it.key])
+function B.segtabs(parent, it)
+    local w = acquire("segtabs", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f.b = {}
+        return f
+    end)
+    w:SetParent(parent)
+    local cur = Hub[it.key] or it.tabs[1][1]
+    local x = 0
+    for i, t in ipairs(it.tabs) do
+        local b = w.b[i]
+        if not b then b = Th:Button(w, "", 100, "button", 24); w.b[i] = b end
+        b.t:SetText(t[2])
+        local bw = math.max(90, #t[2] * 7 + 26)
+        b:SetWidth(bw); b:ClearAllPoints(); b:SetPoint("TOPLEFT", x, 0)
+        x = x + bw + 4
+        b:SetKind(cur == t[1] and "primary" or "button")
+        b:SetScript("OnClick", function()
+            Hub[it.key] = t[1]
+            Hub.luckQuery = nil
+            F.scroll = 0; F.body:ClearAllPoints(); F.body:SetPoint("TOPLEFT", 2, 0)
+            Hub:Render()
+        end)
+        b:Show()
+    end
+    for i = #it.tabs + 1, #w.b do w.b[i]:Hide() end
+    -- optional second group on the right (e.g. scope)
+    w.r = w.r or {}
+    local rt = it.right
+    local rx = CONTENT_W - 4
+    for i = (rt and #rt.tabs or 0), 1, -1 do
+        local t = rt.tabs[i]
+        local b = w.r[i]
+        if not b then b = Th:Button(w, "", 100, "button", 22); w.r[i] = b end
+        b.t:SetText(t[2])
+        local bw = math.max(80, #t[2] * 7 + 20)
+        rx = rx - bw
+        b:SetWidth(bw); b:ClearAllPoints(); b:SetPoint("TOPLEFT", rx, 0)
+        rx = rx - 4
+        b:SetKind((Hub[rt.key] or rt.tabs[1][1]) == t[1] and "primary" or "button")
+        b:SetScript("OnClick", function() Hub[rt.key] = t[1]; Hub:Render() end)
+        b:Show()
+    end
+    for i = (rt and #rt.tabs or 0) + 1, #w.r do w.r[i]:Hide() end
+    return w, 32
+end
+
+-- Search box for a list page (keeps focus while you type)
+function B.searchbox(parent, it)
+    local w = acquire("searchbox", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f.box = CreateFrame("EditBox", nil, f, "BackdropTemplate")
+        f.box:SetPoint("TOPLEFT", 0, 0); f.box:SetSize(260, 22)
+        f.box:SetAutoFocus(false)
+        Th:Paint(f.box, "input"); Th:Style(f.box, 11, "text"); f.box:SetTextInsets(7, 7, 0, 0)
+        f.box.hint = Th:Text(f.box, 11, "muted"); f.box.hint:SetPoint("LEFT", 8, 0)
+        f.box:SetScript("OnTextChanged", function(self, user)
+            self.hint:SetShown((self:GetText() or "") == "")
+            if user == false then return end
+            Hub.luckQuery = self:GetText() or ""
+            Hub:Render()
+            if self.wasFocused ~= false then self:SetFocus() end
+        end)
+        f.box:SetScript("OnEditFocusGained", function(self) self.wasFocused = true end)
+        f.box:SetScript("OnEditFocusLost", function(self) self.wasFocused = false end)
+        f.box:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
+        f.box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+        f.sort = Th:Button(f, "", 150, "button", 22); f.sort:SetPoint("LEFT", f.box, "RIGHT", 8, 0)
+        f.sort:SetScript("OnClick", function() Hub.luckAsc = not Hub.luckAsc; Hub:Render() end)
+        return f
+    end)
+    w:SetParent(parent)
+    local q = Hub.luckQuery or ""
+    if (w.box:GetText() or "") ~= q then w.box:SetText(q) end
+    w.box.hint:SetText(it.hint or "Search")
+    w.box.hint:SetShown(q == "")
+    w.sort.t:SetText(Hub.luckAsc and "MMR: lowest first" or "MMR: highest first")
+    return w, 30
+end
+
+local PCOL = { name = 6, mmr = 270, tier = 280, luck = 450, rolls = 540 }
+function B.phead(parent, it)
+    local w = acquire("phead", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f.name = Th:Text(f, 10, "muted"); f.name:SetPoint("LEFT", PCOL.name, 0)
+        f.mmr = Th:Text(f, 10, "muted", "RIGHT"); f.mmr:SetPoint("RIGHT", f, "LEFT", PCOL.mmr, 0); f.mmr:SetText("Luck MMR")
+        f.luck = Th:Text(f, 10, "muted", "RIGHT"); f.luck:SetPoint("RIGHT", f, "LEFT", PCOL.luck, 0); f.luck:SetText("Luck")
+        f.rolls = Th:Text(f, 10, "muted", "RIGHT"); f.rolls:SetPoint("RIGHT", f, "LEFT", PCOL.rolls, 0); f.rolls:SetText("Rolls")
+        return f
+    end)
+    w:SetParent(parent)
+    w.name:SetText(it.count .. (it.count == 1 and " player" or " players"))
+    return w, 18
+end
+
+local function pctTxt(p)
+    if not p then return "|cff777777--|r" end
+    local v = math.floor(p * 100 + 0.5)
+    local lab, lc = ns.Rolls:Label(p)
+    return ("|cff%02x%02x%02x%d%%|r"):format(math.floor(lc[1] * 255), math.floor(lc[2] * 255), math.floor(lc[3] * 255), math.max(1, math.min(99, v)))
+end
+
+function B.prow(parent, it)
+    local w = acquire("prow", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f:EnableMouse(true)
+        f.hl = Th:Hover(f)
+        f.bar = f:CreateTexture(nil, "BACKGROUND"); f.bar:SetPoint("TOPLEFT"); f.bar:SetPoint("BOTTOMLEFT")
+        f.bar:SetTexture("Interface\\Buttons\\WHITE8x8")
+        f.me = f:CreateTexture(nil, "ARTWORK"); f.me:SetPoint("TOPLEFT"); f.me:SetPoint("BOTTOMLEFT"); f.me:SetWidth(2)
+        f.name = Th:Text(f, 12, "none"); f.name:SetPoint("LEFT", PCOL.name + 4, 0); f.name:SetWidth(200); f.name:SetWordWrap(false)
+        f.mmr = Th:Text(f, 13, "text", "RIGHT"); f.mmr:SetPoint("RIGHT", f, "LEFT", PCOL.mmr, 0)
+        f.tier = Th:Text(f, 10, "none"); f.tier:SetPoint("LEFT", PCOL.tier, 0); f.tier:SetWidth(110); f.tier:SetWordWrap(false)
+        f.luck = Th:Text(f, 11, "text", "RIGHT"); f.luck:SetPoint("RIGHT", f, "LEFT", PCOL.luck, 0)
+        f.rolls = Th:Text(f, 11, "dim", "RIGHT"); f.rolls:SetPoint("RIGHT", f, "LEFT", PCOL.rolls, 0)
+        return f
+    end)
+    w:SetParent(parent)
+    local r = it.r
+    w.name:SetText(r.name .. (r.me and (" " .. Th.AC() .. "(you)|r") or ""))
+    w.name:SetTextColor(classColor(r.class))
+    w.me:SetColorTexture(A[1], A[2], A[3], r.me and 1 or 0)
+    local MMR = ns.MMR
+    if r.mmr and MMR then
+        local tier, tc = MMR:Tier(r.mmr)
+        w.mmr:SetText(tostring(r.mmr)); w.mmr:SetTextColor(tc[1], tc[2], tc[3])
+        w.tier:SetText(tier .. (r.src == "seen" and " |cff888888(est.)|r" or "")); w.tier:SetTextColor(tc[1], tc[2], tc[3])
+        local frac = math.max(0.02, math.min(1, (r.mmr - 1100) / 800))
+        w.bar:SetWidth(math.max(2, (CONTENT_W - 4) * frac)); w.bar:SetVertexColor(tc[1], tc[2], tc[3], 0.14); w.bar:Show()
+    else
+        w.mmr:SetText("|cff777777--|r"); w.tier:SetText("|cff777777no rating yet|r"); w.bar:Hide()
+    end
+    w.luck:SetText(pctTxt(r.luck))
+    w.rolls:SetText(tostring(r.n or 0))
+    w:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(r.name, classColor(r.class))
+        if MMR then for _, l in ipairs((MMR:Lines(r.name))) do GameTooltip:AddDoubleLine(l[1], l[2], 0.83, 0.64, 0.30) end end
+        if r.luck then GameTooltip:AddDoubleLine("Luck (all time)", pctTxt(r.luck) .. " · " .. (ns.Rolls:Label(r.luck)), 0.8, 0.8, 0.8, 1, 1, 1) end
+        if r.sessLuck then GameTooltip:AddDoubleLine("Luck this session", pctTxt(r.sessLuck), 0.8, 0.8, 0.8, 1, 1, 1) end
+        GameTooltip:AddDoubleLine("Rolls seen", tostring(r.n or 0), 0.8, 0.8, 0.8, 1, 1, 1)
+        if not r.mmr then GameTooltip:AddLine("Needs " .. (ns.Rolls.MIN_ROLLS or 5) .. "+ rolls, or the addon, for a rating.", 0.55, 0.55, 0.6, true) end
+        GameTooltip:Show()
+    end)
+    w:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return w, 24
+end
+
+-- Your luck at a glance: MMR, this session, this character
+function B.luckcards(parent)
+    local w = acquire("luckcards", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f.cards = {}
+        local cw = (CONTENT_W - 4 - 20) / 3
+        for i = 1, 3 do
+            local c = CreateFrame("Frame", nil, f, "BackdropTemplate")
+            Th:Paint(c, "panel")
+            c:SetSize(cw, 104); c:SetPoint("TOPLEFT", (i - 1) * (cw + 10), 0)
+            c.label = Th:Text(c, 10, "muted"); c.label:SetPoint("TOPLEFT", 12, -10)
+            c.big = Th:Text(c, 20, "accentHi"); c.big:SetPoint("TOPLEFT", 12, -26)
+            c.tag = Th:Text(c, 11, "none"); c.tag:SetPoint("TOPLEFT", 12, -52)
+            c.l1 = Th:Text(c, 10, "dim"); c.l1:SetPoint("TOPLEFT", 12, -70); c.l1:SetWidth(cw - 20); c.l1:SetWordWrap(false)
+            c.l2 = Th:Text(c, 10, "dim"); c.l2:SetPoint("TOPLEFT", 12, -84); c.l2:SetWidth(cw - 20); c.l2:SetWordWrap(false)
+            f.cards[i] = c
+        end
+        return f
+    end)
+    w:SetParent(parent)
+    local R, MMR = ns.Rolls, ns.MMR
+    local me = UnitName("player")
+    -- MMR
+    local c = w.cards[1]
+    c.label:SetText("LUCK MMR")
+    local av = MMR and MMR:Get(me, "account")
+    local cv = MMR and MMR:Get(me, "char")
+    local v = cv or av
+    if v then
+        local tier, tc = MMR:Tier(v)
+        c.big:SetText(tostring(v)); c.tag:SetText(tier); c.tag:SetTextColor(tc[1], tc[2], tc[3])
+    else
+        c.big:SetText("--"); c.tag:SetText("turned off"); c.tag:SetTextColor(Th:Color("muted"))
+    end
+    c.l1:SetText(av and ("Account: " .. av) or "")
+    c.l2:SetText(cv and ("This character: " .. cv) or "")
+    local function fill(card, label, scope)
+        card.label:SetText(label)
+        local st = R:Scope(scope)[me]
+        local sm = st and R:Summary(st)
+        if sm and sm.overallP then
+            local lab, lc = R:Label(sm.overallP)
+            card.big:SetText(math.max(1, math.min(99, math.floor(sm.overallP * 100 + 0.5))) .. "%")
+            card.tag:SetText(lab); card.tag:SetTextColor(lc[1], lc[2], lc[3])
+        else
+            card.big:SetText("--"); card.tag:SetText(sm and ("needs " .. R.MIN_ROLLS .. "+ rolls") or "no rolls yet"); card.tag:SetTextColor(Th:Color("muted"))
+        end
+        card.l1:SetText(("%d rolls"):format(sm and sm.n or 0))
+        card.l2:SetText(sm and sm.contests > 0 and ("Won %d of %d contested (fair %.1f)"):format(sm.wins, sm.contests, sm.exp) or "")
+    end
+    fill(w.cards[2], "THIS SESSION", "dungeon")
+    fill(w.cards[3], "THIS CHARACTER", "character")
+    return w, 110
+end
+
+-- Theme cards: a little painted sample of each look
+function B.looks(parent)
+    local w = acquire("looks", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f.cards = {}
+        local cw = (CONTENT_W - 4 - 3 * 8) / 4
+        for i, key in ipairs(Th.ORDER) do
+            local c = CreateFrame("Button", nil, f, "BackdropTemplate")
+            c:SetSize(cw, 86); c:SetPoint("TOPLEFT", (i - 1) * (cw + 8), 0)
+            c:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+            c.bar = c:CreateTexture(nil, "ARTWORK"); c.bar:SetPoint("TOPLEFT", 8, -10); c.bar:SetSize(cw - 16, 3)
+            c.l1 = c:CreateTexture(nil, "ARTWORK"); c.l1:SetPoint("TOPLEFT", 8, -20); c.l1:SetSize(cw * 0.6, 4)
+            c.l2 = c:CreateTexture(nil, "ARTWORK"); c.l2:SetPoint("TOPLEFT", 8, -29); c.l2:SetSize(cw * 0.4, 4)
+            c.name = c:CreateFontString(nil, "OVERLAY"); c.name:SetPoint("BOTTOMLEFT", 8, 22)
+            c.desc = c:CreateFontString(nil, "OVERLAY"); c.desc:SetPoint("BOTTOMLEFT", 8, 7); c.desc:SetWidth(cw - 12)
+            c.desc:SetJustifyH("LEFT"); c.desc:SetWordWrap(false)
+            c.key = key
+            c:SetScript("OnClick", function(self)
+                ns.settings.theme = self.key
+                Th:Refresh(); Hub:Applied("theme"); Hub:Render()
+            end)
+            f.cards[i] = c
+        end
+        return f
+    end)
+    w:SetParent(parent)
+    local cur = ns.settings.theme or "ember"
+    for _, c in ipairs(w.cards) do
+        local L = Th.LOOKS[c.key]
+        c:SetBackdropColor(L.bg[1], L.bg[2], L.bg[3], 1)
+        local sel = c.key == cur
+        local b = sel and L.accent or L.border
+        c:SetBackdropBorderColor(b[1], b[2], b[3], 1)
+        c.bar:SetColorTexture(L.accent[1], L.accent[2], L.accent[3], 1)
+        c.l1:SetColorTexture(L.text[1], L.text[2], L.text[3], 0.8)
+        c.l2:SetColorTexture(L.dim[1], L.dim[2], L.dim[3], 0.7)
+        c.name:SetFont(Th:FontPath(), 12, ""); c.name:SetTextColor(L.text[1], L.text[2], L.text[3])
+        c.name:SetText(L.name .. (sel and "  *" or ""))
+        c.desc:SetFont(Th:FontPath(), 9, ""); c.desc:SetTextColor(L.dim[1], L.dim[2], L.dim[3])
+        c.desc:SetText(L.desc)
+    end
+    return w, 94
+end
+
+function B.swatches(parent)
+    local w = acquire("swatches", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f.sw = {}
+        for i, sw in ipairs(Th.SWATCHES) do
+            local b = CreateFrame("Button", nil, f, "BackdropTemplate")
+            b:SetSize(30, 30); b:SetPoint("TOPLEFT", (i - 1) * 36, 0)
+            b:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 2 })
+            b.key, b.def = sw.key, sw
+            b.mark = b:CreateFontString(nil, "OVERLAY"); b.mark:SetPoint("CENTER")
+            b:SetScript("OnClick", function(self)
+                ns.settings.accent = self.key
+                Th:Refresh(); Hub:Applied("accent"); Hub:Render()
+            end)
+            b:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText(self.def.name); GameTooltip:Show()
+            end)
+            b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            f.sw[i] = b
+        end
+        f.name = Th:Text(f, 11, "dim"); f.name:SetPoint("TOPLEFT", 0, -38)
+        return f
+    end)
+    w:SetParent(parent)
+    local cur = ns.settings.accent or "look"
+    for _, b in ipairs(w.sw) do
+        local c = b.def.c
+        if b.key == "look" then c = Th:Look().accent
+        elseif b.key == "class" then
+            local _, cls = UnitClass("player")
+            local cc = cls and RAID_CLASS_COLORS and RAID_CLASS_COLORS[cls]
+            c = cc and { cc.r, cc.g, cc.b } or { 0.8, 0.8, 0.8 }
+        end
+        b:SetBackdropColor(c[1], c[2], c[3], 1)
+        local sel = b.key == cur
+        local tc = Th.C.text
+        if sel then b:SetBackdropBorderColor(tc[1], tc[2], tc[3], 1) else b:SetBackdropBorderColor(0, 0, 0, 0.6) end
+        b.mark:SetFont(Th:FontPath(), 10, "OUTLINE")
+        b.mark:SetText(b.key == "look" and "L" or (b.key == "class" and "C" or ""))
+        b.mark:SetTextColor(1, 1, 1)
+    end
+    for _, sw in ipairs(Th.SWATCHES) do if sw.key == cur then w.name:SetText("Using: " .. sw.name) end end
+    return w, 56
+end
+
+---------------------------------------------------------------------------
+-- Search
+---------------------------------------------------------------------------
+local function matches(q, ...)
+    for i = 1, select("#", ...) do
+        local s = select(i, ...)
+        if type(s) == "string" and ns:StripCodes(s):lower():find(q, 1, true) then return true end
+    end
+    return false
+end
+
+function Hub:Search(q)
+    q = (q or ""):lower():match("^%s*(.-)%s*$")
+    local items = {}
+    if q == "" then return items end
+    for _, p in ipairs(PAGES) do
+        if p.section == "settings" then
+            local ok, list = pcall(p.build, true)
+            for _, it in ipairs(ok and list or {}) do
+                local hit
+                if it.t == "check" then hit = matches(q, it.opt.label, it.opt.desc, p.title)
+                elseif it.t == "choice" or it.t == "step" or it.t == "slider" then hit = matches(q, it.label, it.desc, p.title)
+                elseif it.t == "looks" then hit = matches(q, "theme look color dark light ember moonwell parchment blizzard")
+                elseif it.t == "swatches" then hit = matches(q, "accent color colour class")
+                end
+                if hit then
+                    local copy = {}
+                    for k, v in pairs(it) do copy[k] = v end
+                    copy.tag = p.title
+                    items[#items + 1] = copy
+                end
+            end
+        end
+    end
+    return items
+end
+
+---------------------------------------------------------------------------
+-- Window
+---------------------------------------------------------------------------
+local function navButton(parent, p, i)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(RAIL_W - 16, 26)
+    b.section = p.section
+    b.sel = b:CreateTexture(nil, "BACKGROUND"); b.sel:SetAllPoints()
+    b.bar = b:CreateTexture(nil, "ARTWORK"); b.bar:SetPoint("TOPLEFT"); b.bar:SetPoint("BOTTOMLEFT"); b.bar:SetWidth(2)
+    b.hl = Th:Hover(b)
+    b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(16, 16); b.icon:SetPoint("LEFT", 9, 0)
+    b.icon:SetTexture(p.icon); b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b.t = Th:Text(b, 12, "dim"); b.t:SetPoint("LEFT", b.icon, "RIGHT", 8, 0); b.t:SetText(p.title)
+    b.key = p.key
+    b:SetScript("OnClick", function(self) Hub:Open(self.key) end)
+    return b
+end
+
+local function build()
+    F = CreateFrame("Frame", "WoWForDummiesHub", UIParent, "BackdropTemplate")
+    F:SetSize(W, H)
+    F:SetPoint("CENTER")
+    F:SetFrameStrata("DIALOG")
+    F:SetToplevel(true)
+    F:EnableMouse(true)
+    F:SetMovable(true)
+    F:RegisterForDrag("LeftButton")
+    F:SetScript("OnDragStart", F.StartMoving)
+    F:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local p, _, rp, x, y = self:GetPoint()
+        ns.settings.hubPos = { p, rp, x, y }
+    end)
+    F:SetClampedToScreen(true)
+    Th:Window(F)
+    if UISpecialFrames then table.insert(UISpecialFrames, "WoWForDummiesHub") end
+
+    -- rail
+    F.rail = CreateFrame("Frame", nil, F, "BackdropTemplate")
+    F.rail:SetPoint("TOPLEFT", 1, -1); F.rail:SetPoint("BOTTOMLEFT", 1, 1); F.rail:SetWidth(RAIL_W)
+    Th:Paint(F.rail, "rail")
+    F.logo = F.rail:CreateTexture(nil, "ARTWORK"); F.logo:SetSize(32, 32); F.logo:SetPoint("TOPLEFT", 10, -9); F.logo:SetTexture(ns.LOGO)
+    F.brand = Th:Text(F.rail, 15, "accent"); F.brand:SetPoint("TOPLEFT", 48, -12); F.brand:SetText("Forgewise")
+    F.ver = Th:Text(F.rail, 10, "muted"); F.ver:SetPoint("TOPLEFT", F.brand, "BOTTOMLEFT", 0, -3)
+    F.ver:SetText("v" .. (ns.version or "") .. "  ·  /fw")
+
+    -- Dashboard | Settings
+    F.modes = {}
+    local mw = (RAIL_W - 24) / 2
+    for i, m in ipairs({ { "info", "Dashboard" }, { "settings", "Settings" } }) do
+        local b = Th:Button(F.rail, m[2], mw, "button", 24)
+        b:SetPoint("TOPLEFT", 10 + (i - 1) * (mw + 4), -54)
+        b.mode = m[1]
+        b:SetScript("OnClick", function() Hub:Open(lastPage[m[1]]) end)
+        F.modes[i] = b
+    end
+
+    F.search = CreateFrame("EditBox", nil, F.rail, "BackdropTemplate")
+    F.search:SetSize(RAIL_W - 20, 22); F.search:SetPoint("TOPLEFT", 10, -86)
+    F.search:SetAutoFocus(false)
+    Th:Paint(F.search, "input")
+    Th:Style(F.search, 11, "text"); F.search:SetTextInsets(7, 7, 0, 0)
+    F.search.hint = Th:Text(F.search, 11, "muted"); F.search.hint:SetPoint("LEFT", 8, 0); F.search.hint:SetText("Search settings")
+    F.search:SetScript("OnTextChanged", function(self)
+        query = self:GetText() or ""
+        F.search.hint:SetShown(query == "" and not self:HasFocus())
+        Hub:Render()
+    end)
+    F.search:SetScript("OnEditFocusGained", function() F.search.hint:Hide() end)
+    F.search:SetScript("OnEditFocusLost", function(self) F.search.hint:SetShown((self:GetText() or "") == "") end)
+    F.search:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
+    F.search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+
+    F.nav = {}
+    for i, p in ipairs(PAGES) do F.nav[i] = navButton(F.rail, p, i) end
+    F.section = Th:Text(F.rail, 10, "muted"); F.section:SetPoint("TOPLEFT", 14, -118)
+
+    F.foot = Th:Text(F.rail, 10, "muted"); F.foot:SetPoint("BOTTOMLEFT", 14, 12); F.foot:SetWidth(RAIL_W - 24)
+    F.foot:SetJustifyV("BOTTOM"); F.foot:SetWordWrap(true)
+    F.foot:SetText("")
+
+    -- content
+    F.close = Th:Close(F)
+    F.title = Th:Text(F, 18, "text"); F.title:SetPoint("TOPLEFT", RAIL_W + 20, -16)
+    F.intro = Th:Text(F, 11, "dim"); F.intro:SetPoint("TOPLEFT", RAIL_W + 20, -42); F.intro:SetWidth(CONTENT_W)
+    F.intro:SetJustifyV("TOP"); F.intro:SetWordWrap(true)
+    F.clip = CreateFrame("Frame", nil, F)
+    F.clip:SetPoint("TOPLEFT", RAIL_W + 18, -70); F.clip:SetPoint("BOTTOMRIGHT", -12, 12)
+    F.clip:SetClipsChildren(true)
+    F.body = CreateFrame("Frame", nil, F.clip)
+    F.body:SetWidth(CONTENT_W); F.body:SetHeight(10)
+    F.body:SetPoint("TOPLEFT", 2, 0)
+    F.scroll = 0
+    F.clip:EnableMouseWheel(true)
+    F.clip:SetScript("OnMouseWheel", function(_, d)
+        local maxS = math.max(0, (F.bodyH or 0) - (F.clip:GetHeight() or 0) + 8)
+        F.scroll = math.max(0, math.min(maxS, F.scroll - d * 40))
+        F.body:ClearAllPoints(); F.body:SetPoint("TOPLEFT", 2, F.scroll)
+    end)
+    F.empty = Th:Text(F.body, 12, "dim"); F.empty:SetPoint("TOPLEFT", 4, -8)
+    F:SetScript("OnShow", function() Hub:Render() end)
+    F:Hide()
+
+    local pos = ns.settings.hubPos
+    if pos then F:ClearAllPoints(); F:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) end
+end
+
+function Hub:Render()
+    if not F or not F:IsShown() then return end
+    releaseAll()
+    local searching = query ~= ""
+    -- section: searching always means settings
+    local cp = pageByKey(current)
+    local section = searching and "settings" or (cp and cp.section) or "info"
+    for _, b in ipairs(F.modes) do b:SetKind(b.mode == section and "primary" or "button") end
+    F.section:SetText(section == "info" and "TRACKING" or "SETTINGS")
+    F.foot:SetText(section == "settings" and "Changes save as you go." or "")
+    local slot = 0
+    for _, b in ipairs(F.nav) do
+        if b.section == section then
+            b:ClearAllPoints(); b:SetPoint("TOPLEFT", 8, -134 - slot * 28); b:Show()
+            slot = slot + 1
+        else
+            b:Hide()
+        end
+    end
+    -- rail selection
+    for _, b in ipairs(F.nav) do
+        local on = not searching and b.key == current
+        local sc = Th.C.selected
+        b.sel:SetColorTexture(sc[1], sc[2], sc[3], on and (sc[4] or 0.16) or 0)
+        b.bar:SetColorTexture(A[1], A[2], A[3], on and 1 or 0)
+        Th:Style(b.t, nil, on and "accentHi" or "dim")
+    end
+    local items, p
+    if searching then
+        items = Hub:Search(query)
+        F.title:SetText("Search")
+        F.intro:SetText(#items == 0 and "" or (#items .. (#items == 1 and " setting" or " settings") .. " matching \"" .. query .. "\""))
+    else
+        p = pageByKey(current) or PAGES[1]
+        local ok, list = pcall(p.build)
+        items = ok and list or { { t = "text", text = "This page couldn't be built: " .. tostring(list) } }
+        F.title:SetText(p.title)
+        F.intro:SetText(p.intro or "")
+    end
+    F.empty:SetText(searching and #items == 0 and ("Nothing matches \"" .. query .. "\". Try a word like sound, tooltip or glow.") or "")
+    local y = 0
+    for _, it in ipairs(items) do
+        local fn = B[it.t]
+        if fn then
+            local w, h = fn(F.body, it)
+            w:ClearAllPoints()
+            w:SetPoint("TOPLEFT", F.body, "TOPLEFT", 0, -y)
+            w:SetWidth(CONTENT_W - 4)
+            w:SetHeight(h)
+            y = y + h + 4
+        end
+    end
+    F.bodyH = y
+    F.body:SetHeight(math.max(10, y))
+    F.items = items
+end
+
+function Hub:Current() return current end
+
+function Hub:Open(key)
+    if key == "appearance" then key = "general" end -- Appearance now lives at the top of General
+    if not F then build() end
+    if key and pageByKey(key) then
+        if key ~= current then F.scroll = 0; F.body:ClearAllPoints(); F.body:SetPoint("TOPLEFT", 2, 0) end
+        current = key
+        lastPage[pageByKey(key).section or "info"] = key
+        if query ~= "" then F.search:SetText(""); query = "" end
+    end
+    if F:IsShown() then Hub:Render() else F:Show() end
+    F:Raise()
+end
+
+function Hub:Hide() if F then F:Hide() end end
+function Hub:IsShown() return F and F:IsShown() end
+function Hub:Toggle(key)
+    if F and F:IsShown() and (not key or key == current) then F:Hide() else Hub:Open(key or "home") end
+end
+function Hub:Current() return current, query end
+function Hub:Widgets() return active end
+function Hub:SetQuery(q)
+    if not F then build() end
+    F.search:SetText(q or "")
+    query = q or ""
+    if not F:IsShown() then F:Show() end
+    Hub:Render()
+end
+
+-- keep the open page in step with theme changes
+Th:OnChange(function() if F and F:IsShown() and not Hub.dragging then Hub:Render() end end)
+
+ns:WhenReady(function()
+    for _, p in ipairs((ns.Setup and ns.Setup.PAGES) or {}) do
+        for _, o in ipairs(p.options or {}) do OPT_BY_KEY[o.key] = o end
+    end
+end)
+
+---------------------------------------------------------------------------
+-- Minimap button
+---------------------------------------------------------------------------
+local MB
+local function placeMinimap()
+    if not MB or not Minimap then return end
+    local angle = math.rad(ns.settings.minimapAngle or 200)
+    local r = (Minimap:GetWidth() or 140) / 2 + 10
+    MB:ClearAllPoints()
+    MB:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * r, math.sin(angle) * r)
+end
+
+function Hub:UpdateMinimap()
+    if ns.settings.minimap == false then if MB then MB:Hide() end return end
+    if not Minimap then return end
+    if not MB then
+        MB = CreateFrame("Button", "WoWForDummiesMinimapButton", Minimap)
+        MB:SetSize(31, 31)
+        MB:SetFrameStrata("MEDIUM"); MB:SetFrameLevel(8)
+        MB:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        MB:RegisterForDrag("LeftButton")
+        MB:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+        local bg = MB:CreateTexture(nil, "BACKGROUND"); bg:SetSize(20, 20); bg:SetPoint("CENTER")
+        bg:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+        MB.icon = MB:CreateTexture(nil, "ARTWORK"); MB.icon:SetSize(18, 18); MB.icon:SetPoint("CENTER")
+        MB.icon:SetTexture(ns.ICON); MB.icon:SetSize(21, 21)
+        local border = MB:CreateTexture(nil, "OVERLAY"); border:SetSize(53, 53); border:SetPoint("TOPLEFT")
+        border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+        MB:SetScript("OnClick", function(_, btn)
+            if btn == "RightButton" then if ns.LuckMeter then ns.LuckMeter:Toggle() end
+            else Hub:Toggle() end
+        end)
+        MB:SetScript("OnDragStart", function(self)
+            self:SetScript("OnUpdate", function()
+                local mx, my = Minimap:GetCenter()
+                local cx, cy = GetCursorPosition()
+                local sc = Minimap:GetEffectiveScale()
+                if mx and cx then
+                    ns.settings.minimapAngle = math.deg((math.atan2 or math.atan)(cy / sc - my, cx / sc - mx)) % 360
+                    placeMinimap()
+                end
+            end)
+        end)
+        MB:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
+        MB:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+            GameTooltip:SetText("Forgewise")
+            GameTooltip:AddLine("Left-click: open", 1, 1, 1)
+            GameTooltip:AddLine("Right-click: luck meter", 1, 1, 1)
+            GameTooltip:AddLine("Drag: move", 0.7, 0.7, 0.7)
+            if ns.Wealth and ns.settings.wealth ~= false then
+                local ok, ch, ac = pcall(function() return ns.Wealth:Summary(), ns.Wealth:Account() end)
+                if ok then
+                    GameTooltip:AddLine(" ")
+                    GameTooltip:AddDoubleLine(ch.name or "Character", gold(ch.total), 0.8, 0.8, 0.8, 1, 1, 1)
+                    GameTooltip:AddDoubleLine("Account", gold(ac.total), 0.8, 0.8, 0.8, 1, 0.88, 0.62)
+                end
+            end
+            GameTooltip:Show()
+        end)
+        MB:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    placeMinimap()
+    MB:Show()
+end
+
+ns:WhenReady(function() Hub:UpdateMinimap() end)
+
+---------------------------------------------------------------------------
+-- Key bindings (Bindings.xml calls this)
+---------------------------------------------------------------------------
+BINDING_HEADER_WOWFORDUMMIES = "Forgewise"
+BINDING_NAME_WOWFORDUMMIES_HUB = "Open Forgewise"
+BINDING_NAME_WOWFORDUMMIES_LUCK = "Toggle the luck meter"
+BINDING_NAME_WOWFORDUMMIES_DROPS = "Drops for your target"
+BINDING_NAME_WOWFORDUMMIES_FIND = "Find which mobs drop an item"
+BINDING_NAME_WOWFORDUMMIES_LIST = "Profession list"
+
+function WoWForDummies_Bind(what)
+    if what == "hub" then Hub:Toggle()
+    elseif what == "luck" then if ns.LuckMeter then ns.LuckMeter:Toggle() end
+    elseif what == "drops" then if ns.DropsUI then ns.DropsUI:Toggle() end
+    elseif what == "find" then if ns.DropsUI then ns.DropsUI:ToggleSearch(true) end
+    elseif what == "list" then if ns.UI then ns.UI:Toggle() end
+    end
+end

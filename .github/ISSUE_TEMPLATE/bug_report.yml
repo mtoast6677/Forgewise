@@ -1,0 +1,23 @@
+name: Bug report
+description: Something in Forgewise isn't working
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Tip: type `/fw bug` in game, describe the problem, press Copy, and paste the report below. It already includes your version and recent errors."
+  - type: textarea
+    id: report
+    attributes:
+      label: Report
+      description: Paste the /fw bug report, or describe what happened and what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce (optional)
+  - type: textarea
+    id: shots
+    attributes:
+      label: Screenshots (optional)
+      description: Drag images here.

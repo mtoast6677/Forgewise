@@ -1,0 +1,54 @@
+Forgewise - credits and licenses
+======================================
+
+Forgewise is free software, released under the GNU General Public
+License v3 (see LICENSE.txt), because it includes data from a GPL v3 project:
+
+  DropData.lua - classic (patch 1.12) loot tables, converted from the CMaNGOS
+  classic-db: https://github.com/cmangos/classic-db  (GPL v3), cross-checked
+  with the VMaNGOS world database: https://github.com/vmangos/core and
+  https://github.com/brotalnia/database  (GPL v2 or later). Where both list a
+  drop and agree within 2x, the two rates are averaged; mobs only VMaNGOS has
+  are included. CMaNGOS and VMaNGOS are not affiliated with Blizzard Entertainment.
+
+World of Warcraft names and content are trademarks and copyrights of
+Blizzard Entertainment, Inc. Forgewise is not affiliated with Blizzard.
+
+The drop rates in DropData.lua describe classic WoW (patch 1.12); WoW Forever may
+differ. Blizzard doesn't publish Forever's loot tables, and Wowhead's Forever
+data isn't licensed for reuse, so the drop window links to Wowhead instead of
+copying it. Your own loot is shown separately in your loot log.
+
+Sounds in Sounds/ were made from scratch for this addon.
+
+Leveling routes
+  The purple profession routes are built by Forgewise (the route-building method
+  is Forgewise's own) from:
+  * LibProfessionDB, WoW Forever data (built from the Forever 1.60.1 game files):
+    recipe skill-up thresholds, learn levels and reagents.
+    https://www.curseforge.com/wow/addons/libprofessiondb
+      MIT License - Copyright (c) 2026 Pimptasty
+      Permission is hereby granted, free of charge, to any person obtaining a copy
+      of this software and associated documentation files (the "Software"), to deal
+      in the Software without restriction, including without limitation the rights
+      to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+      copies of the Software, and to permit persons to whom the Software is
+      furnished to do so, subject to the following conditions:
+      The above copyright notice and this permission notice shall be included in all
+      copies or substantial portions of the Software.
+      THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+      IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+      FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+      AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+      LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+      OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+      SOFTWARE.
+  * Which recipes Forever trainers teach: Polestar Codex's trainer lists (facts from
+    the Forever TrinityCore world database, GPL-2.0), plus the classic trainer
+    lists and reagent vendor prices from the VMaNGOS world database (GPL v2 or later).
+  Where no Forever learn level is known, it is estimated from the recipe's yellow
+  level. Forgewise also skips a route step the game already shows as grey for you.
+
+Recipe vendors
+  Vendor locations, stock limits and prices for purchasable recipes are taken
+  from the VMaNGOS world database (GPL v2 or later).
