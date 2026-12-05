@@ -68,6 +68,21 @@ local function build()
     -- header
     F.title = txt(F, 13); F.title:SetPoint("TOPLEFT", 10, -9); F.title:SetPoint("RIGHT", -78, 0); F.title:SetWordWrap(false)
     F.sub = txt(F, 10, nil, "dim"); F.sub:SetPoint("TOPLEFT", 10, -26); F.sub:SetPoint("RIGHT", -10, 0)
+    -- dungeons: "could be one of these" switcher
+    F.cand = CreateFrame("Button", nil, F); F.cand:SetSize(70, 16)
+    F.cand.t = txt(F.cand, 10, "RIGHT"); F.cand.t:SetAllPoints()
+    F.cand:SetScript("OnClick", function() UI:NextCandidate() end)
+    F.cand:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM"); GameTooltip:SetText("Which mob is it?")
+        GameTooltip:AddLine("Inside dungeons the game hides which mob you're targeting. These mobs here match its level and type. Click to see the next one.", 1, 1, 1, true)
+        for i, id in ipairs(UI.cands or {}) do
+            local c = D:Classic(id)
+            GameTooltip:AddLine((i == UI.candIdx and "> " or "   ") .. ((c and c.name) or tostring(id)), 0.9, 0.82, 0.5)
+        end
+        GameTooltip:Show()
+    end)
+    F.cand:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    F.cand:Hide()
     local close = CreateFrame("Button", nil, F); close:SetSize(18, 18); close:SetPoint("TOPRIGHT", -6, -6)
     close.t = txt(close, 13, "CENTER"); close.t:SetAllPoints(); close.t:SetText("x")
     close:SetScript("OnClick", function() F:Hide() end)
@@ -352,6 +367,7 @@ function UI:RenderNPC(items)
     local res = UI.npc and D:Lookup(UI.npc)
     F.res = res
     if not res then
+        if F.cand then F.cand:Hide() end
         F.title:SetText(UI.npcName or "No target")
         F.sub:SetText("")
         for _, b in ipairs(F.boxes) do b.value:SetText("--") end
@@ -362,6 +378,14 @@ function UI:RenderNPC(items)
     local rank = ({ e = " Elite", R = " Rare Elite", b = " Boss", r = " Rare" })[res.rank or ""] or ""
     local lvl = res.lo and (res.lo == res.hi and tostring(res.lo) or (res.lo .. "-" .. res.hi)) or "?"
     F.title:SetText(res.name)
+    if UI.cands and #UI.cands > 1 then
+        F.title:SetText(res.name .. " |cff999999?|r")
+        F.cand.t:SetText(("|cffffd100%d of %d ›|r"):format(UI.candIdx or 1, #UI.cands))
+        F.cand:ClearAllPoints(); F.cand:SetPoint("TOPRIGHT", -52, -8)
+        F.cand:Show()
+    else
+        F.cand:Hide()
+    end
     local srcText = ({
         classic = "|cff999999classic 1.12 data|r",
         blend = ((ns.Theme.AC() .. "classic + %d Forever kills|r")):format(res.corpses),
@@ -693,8 +717,20 @@ function UI:ToggleSearch(on)
     UI:Refresh()
 end
 
-function UI:Show(npcID, name)
+function UI:ShowCandidates(cands)
+    UI.cands, UI.candIdx = cands, 1
+    UI:Show(cands[1], nil, true)
+end
+function UI:NextCandidate()
+    if not UI.cands or #UI.cands < 2 then return end
+    UI.candIdx = UI.candIdx % #UI.cands + 1
+    UI:Show(UI.cands[UI.candIdx], nil, true)
+end
+
+function UI:Show(npcID, name, keepCands)
     if not F then build() end
+    if not keepCands then UI.cands, UI.candIdx = nil, nil end
+    if name and issecretvalue and issecretvalue(name) then name = nil end
     UI.npc, UI.npcName, UI.offset = npcID, name, 0
     if F.search:IsShown() then F.search:Hide() end
     if UI.tab == "session" or UI.tab == "life" then UI.tab = "drops" end
@@ -705,6 +741,8 @@ end
 function UI:ShowTarget()
     local npc = D.NPCForUnit("target")
     if not npc then
+        local cands = D.Candidates and D.Candidates("target")
+        if cands and #cands > 0 then UI:ShowCandidates(cands); return end
         if not F then build() end
         UI.npc, UI.npcName = nil, nil
         F:Show(); UI:ToggleSearch(true)
@@ -778,7 +816,15 @@ end)
 ns:On("PLAYER_TARGET_CHANGED", function()
     if F and F:IsShown() and not F.search:IsShown() and ns.settings.dropFollowTarget ~= false then
         local npc = D.NPCForUnit("target")
-        if npc then UI.npc, UI.npcName, UI.offset = npc, UnitName("target"), 0; UI:Refresh() end
+        if npc then
+            local nm = UnitName("target")
+            if issecretvalue and issecretvalue(nm) then nm = nil end
+            UI.cands, UI.candIdx = nil, nil
+            UI.npc, UI.npcName, UI.offset = npc, nm, 0; UI:Refresh()
+        else
+            local cands = D.Candidates and D.Candidates("target")
+            if cands and #cands > 0 then UI:ShowCandidates(cands) end
+        end
     end
     UI:UpdateButton()
 end)
@@ -804,6 +850,8 @@ local function buildButton()
     end)
     B:SetScript("OnClick", function(_, btn)
         if btn == "RightButton" then UI:ToggleSearch(true)
+        elseif B.cands then
+            if F and F:IsShown() and UI.cands then F:Hide() else UI:ShowCandidates(B.cands) end
         elseif B.unknown then
             ns:Print("The game hides which mob this is inside dungeons, so here's everything you've looted this run. Loot a corpse to see what that mob drops.")
             UI:OpenTab("session")
@@ -851,7 +899,7 @@ end
 function UI:UpdateButton()
     if not B then return end
     local on = ns.settings.dropLookup ~= false and ns.settings.dropButton ~= false
-    B.unknown = nil
+    B.unknown, B.cands = nil, nil
     if on and ns.settings.dropButtonAttach ~= false then
         -- D.NPCForUnit copes with dungeon "secret" values; anything else that errors means "no button"
         local ok, npc = pcall(D.NPCForUnit, "target")
@@ -862,7 +910,9 @@ function UI:UpdateButton()
             -- button, and open this run's loot instead of one mob's drops
             local inInst = IsInInstance and IsInInstance()
             on = (inInst and hiddenMob("target")) and true or false
-            B.unknown = on or nil
+            local cands = on and D.Candidates and D.Candidates("target")
+            B.cands = (cands and #cands > 0) and cands or nil
+            B.unknown = (on and not B.cands) or nil
         end
     end
     if B.icon then B.icon:SetDesaturated(B.unknown and true or false) end
@@ -894,7 +944,8 @@ function UI:RecordDiag()
         exists = snap(UnitExists, "target"), player = snap(UnitIsPlayer, "target"), guid = snap(UnitGUID, "target"),
         name = snap(UnitName, "target"), level = snap(UnitLevel, "target"),
         tip = D.TooltipName and (D.TooltipName("target") and "ok" or "no") or "missing",
-        result = ok and (npc or "none") or "error", button = (B and B:IsShown()) and (B.unknown and "shown (unknown mob)" or "shown") or "hidden",
+        result = ok and (npc or "none") or "error", cands = D.Candidates and #(D.Candidates("target") or {}) or 0,
+        class = snap(UnitClassification, "target"), ctype = snap(UnitCreatureType, "target"), button = (B and B:IsShown()) and (B.unknown and "shown (unknown mob)" or "shown") or "hidden",
     })
     for i = #d, 9, -1 do d[i] = nil end
 end
@@ -902,8 +953,9 @@ UI.DiagLines = function()
     local out = {}
     for i, e in ipairs((ns.db and ns.db.dropDiag) or {}) do
         if i > 5 then break end
-        out[#out + 1] = ("%s · exists %s, guid %s, name %s, level %s, tooltip %s -> %s, button %s"):format(
-            tostring(e.inst), tostring(e.exists), tostring(e.guid), tostring(e.name), tostring(e.level), tostring(e.tip), tostring(e.result), tostring(e.button))
+        out[#out + 1] = ("%s · exists %s, guid %s, name %s, level %s, class %s, type %s, tooltip %s -> %s (%s candidates), button %s"):format(
+            tostring(e.inst), tostring(e.exists), tostring(e.guid), tostring(e.name), tostring(e.level), tostring(e.class), tostring(e.ctype),
+            tostring(e.tip), tostring(e.result), tostring(e.cands), tostring(e.button))
     end
     return out
 end

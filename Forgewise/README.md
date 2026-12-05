@@ -191,6 +191,7 @@ Prices are cached until Auctionator's data changes, and gear comparisons until y
 
 ## Lookup drops (v0.17)
 - **Bag button** on your target's portrait, or anywhere on screen if you set it to free. Click it for your target's drops, or right-click to search which mobs drop an item. `/drops` and `/drops <item name>` do the same.
+- **In dungeons** the game hides which mob you're targeting. Forgewise narrows that dungeon's mobs down by the target's level, elite/boss status and creature type. If only one fits, it's shown as normal. Otherwise the window shows the most common match with a **1 of 3 ›** switcher (hover it for the list). If nothing can be worked out, the button is grey and opens this run's loot.
 - **Window:** AH value, vendor value and expected value per kill at the top, then tabs for Drops, Quest, One-time and Session (loot tracker). Every value box and tab can be turned off, and a tab that's off hides those items completely.
 - **Data:** rates start from classic WoW's loot tables (CMaNGOS classic-db, GPL v3) as an estimate, then blend into real Forever data from corpses you loot. Items that are new in Forever appear as they drop. Sharing (on by default) swaps drop counts with other addon users in your group and guild.
 - **Extras:**

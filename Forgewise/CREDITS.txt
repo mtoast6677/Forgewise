@@ -9,7 +9,8 @@ License v3 (see LICENSE.txt), because it includes data from a GPL v3 project:
   with the VMaNGOS world database: https://github.com/vmangos/core and
   https://github.com/brotalnia/database  (GPL v2 or later). Where both list a
   drop and agree within 2x, the two rates are averaged; mobs only VMaNGOS has
-  are included. CMaNGOS and VMaNGOS are not affiliated with Blizzard Entertainment.
+  are included. Which mobs spawn in each dungeon (InstanceMobs.lua) also comes from
+  VMaNGOS. CMaNGOS and VMaNGOS are not affiliated with Blizzard Entertainment.
 
 World of Warcraft names and content are trademarks and copyrights of
 Blizzard Entertainment, Inc. Forgewise is not affiliated with Blizzard.

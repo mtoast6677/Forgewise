@@ -388,7 +388,73 @@ function D.NPCForUnit(unit)
     if id2 then return id2 end
     -- last try: the unit's tooltip text (sometimes readable when UnitName isn't)
     local tn = D.TooltipName(unit)
-    return tn and D.NPCByName(tn, level) or nil
+    local id3 = tn and D.NPCByName(tn, level) or nil
+    if id3 then return id3 end
+    -- dungeons: only one mob here fits what we can see
+    local cands = D.Candidates(unit)
+    if cands and #cands == 1 then return cands[1] end
+    return nil
+end
+
+-- Dungeons: when the game hides who the target is, narrow this instance's mobs down by what
+-- it still shows (level, classification, creature type). Returns a list of NPC IDs, most
+-- common spawn first, or nil outside known instances.
+local CLASS_RANK = { worldboss = "b", elite = "e", rareelite = "r", rare = "r", normal = "", trivial = "", minus = "" }
+local TYPE_ID = { Beast = 1, Dragonkin = 2, Demon = 3, Elemental = 4, Giant = 5, Undead = 6, Humanoid = 7,
+    Critter = 8, Mechanical = 9, ["Not specified"] = 10 }
+local parsedInst = {}
+local function instanceMobs()
+    if not (ns.InstanceMobs and GetInstanceInfo) then return nil end
+    local ok, name, _, _, _, _, _, _, mapID = pcall(GetInstanceInfo)
+    if not ok then return nil end
+    local entry = readable(mapID) and ns.InstanceMobs[mapID]
+    if not entry and readable(name) then
+        for _, e in pairs(ns.InstanceMobs) do if e[1] == name then entry = e; break end end
+    end
+    if not entry then return nil end
+    local list = parsedInst[entry]
+    if not list then
+        list = {}
+        for id, ty, n in entry[2]:gmatch("(%d+):(%d+):(%d+)") do
+            list[#list + 1] = { id = tonumber(id), type = tonumber(ty), n = tonumber(n) }
+        end
+        parsedInst[entry] = list
+    end
+    return list
+end
+D.InstanceMobs = instanceMobs
+
+local function val(f, ...)
+    if not f then return nil end
+    local ok, a, b = pcall(f, ...)
+    if not ok or not readable(a) then return nil end
+    return a, (readable(b) and b or nil)
+end
+function D.Candidates(unit)
+    local list = instanceMobs()
+    if not list then return nil end
+    local level = val(UnitLevel, unit)
+    local class = val(UnitClassification, unit)
+    local tname, tid = val(UnitCreatureType, unit)
+    local rank = class and CLASS_RANK[class]
+    local typeID = (type(tid) == "number" and tid) or (tname and TYPE_ID[tname]) or nil
+    local function pick(useRank, useType)
+        local out = {}
+        for _, m in ipairs(list) do
+            local c = D:Classic(m.id)
+            if c then
+                local okL = not level or level <= 0 or ((c.lo or 0) <= level and level <= (c.hi or 99))
+                local okR = not useRank or rank == nil or (c.rank or "") == rank
+                local okT = not useType or not typeID or m.type == 0 or m.type == typeID
+                if okL and okR and okT then out[#out + 1] = m.id end
+            end
+        end
+        return out
+    end
+    local out = pick(true, true)
+    if #out == 0 then out = pick(false, true) end
+    if #out == 0 then out = pick(false, false) end
+    return out
 end
 
 -- The first tooltip line for a unit, if the game lets us read it.
