@@ -849,26 +849,39 @@ local function recheck() UI:UpdateButton() end
 ns:On("UNIT_NAME_UPDATE", function(unit) if unit == "target" then recheck() end end)
 ns:On("PLAYER_TARGET_CHANGED", function() C_Timer.After(0.3, recheck) end)
 
--- /fw dropcheck: what the game lets Forgewise see about your target
+-- /fw dropcheck: what the game lets Forgewise see about your target (and mouseover)
 function UI:Diagnose()
-    local function show(v)
+    local function call(f, ...)
+        if not f then return "missing" end
+        local ok, v, v2 = pcall(f, ...)
+        if not ok then return "|cffff4040error: " .. tostring(v):sub(1, 60) .. "|r" end
         if v == nil then return "nil" end
         if issecretvalue and issecretvalue(v) then return "|cffff8040hidden by the game|r" end
-        return tostring(v)
+        return tostring(v) .. (v2 ~= nil and not (issecretvalue and issecretvalue(v2)) and (" / " .. tostring(v2)) or "")
     end
-    local function try(f, ...) local ok, v = pcall(f, ...); return ok and v or nil end
     ns:Print("Drop lookup check (Forgewise " .. ns.version .. ")")
     local inInst, kind = IsInInstance()
     print("  In instance: " .. tostring(inInst) .. (kind and (" (" .. tostring(kind) .. ")") or ""))
-    print("  Target exists: " .. show(try(UnitExists, "target")) .. "  ·  player: " .. show(try(UnitIsPlayer, "target")))
-    local guid = try(UnitGUID, "target")
-    print("  GUID: " .. show(guid) .. "  ->  NPC ID: " .. tostring(D.NPCFromGUID(guid)))
-    local name, level = try(UnitName, "target"), try(UnitLevel, "target")
-    print("  Name: " .. show(name) .. "  ·  level: " .. show(level) .. "  ->  by name: " .. tostring(D.NPCByName(name, level)))
-    local ok, npc = pcall(D.NPCForUnit, "target")
-    print("  Result: " .. (ok and (npc and ("NPC " .. npc .. ((D:Classic(npc) or {}).name and (" (" .. D:Classic(npc).name .. ")") or "")) or "not found") or ("error: " .. tostring(npc))))
-    print("  Button: " .. ((B and B:IsShown()) and "shown" or "hidden") .. "  ·  attached to target frame: " .. tostring(ns.settings.dropButtonAttach ~= false)
-        .. "  ·  lookup on: " .. tostring(ns.settings.dropLookup ~= false) .. "  ·  button on: " .. tostring(ns.settings.dropButton ~= false))
+    for _, unit in ipairs({ "target", "mouseover" }) do
+        local okE, exists = pcall(UnitExists, unit)
+        local secretE = okE and issecretvalue and issecretvalue(exists)
+        if okE and not secretE and not exists then
+            print(("  %s: none%s"):format(unit, unit == "target" and " |cffffd100(target a living mob, then run this again)|r" or ""))
+        else
+            print(("  %s: exists %s · player %s · dead %s"):format(unit, call(UnitExists, unit), call(UnitIsPlayer, unit), call(UnitIsDead, unit)))
+            local okG, guid = pcall(UnitGUID, unit)
+            print("    GUID: " .. call(UnitGUID, unit) .. "  ->  NPC ID: " .. tostring(okG and D.NPCFromGUID(guid) or nil))
+            local okN, name = pcall(UnitName, unit); local okL, level = pcall(UnitLevel, unit)
+            print("    Name: " .. call(UnitName, unit) .. " · level: " .. call(UnitLevel, unit) .. " · classification: " .. call(UnitClassification, unit)
+                .. "  ->  by name: " .. tostring(D.NPCByName(okN and name or nil, okL and level or nil)))
+            print("    Creature type: " .. call(UnitCreatureType, unit) .. " · can attack: " .. call(UnitCanAttack, "player", unit))
+            local ok, npc = pcall(D.NPCForUnit, unit)
+            print("    Result: " .. (ok and (npc and ("NPC " .. npc .. ((D:Classic(npc) or {}).name and (" (" .. D:Classic(npc).name .. ")") or "")) or "not found") or ("error: " .. tostring(npc))))
+        end
+    end
+    local tfShown = TargetFrame and TargetFrame.IsShown and TargetFrame:IsShown()
+    print("  Button: " .. ((B and B:IsShown()) and "shown" or "hidden") .. " · attached to target frame: " .. tostring(ns.settings.dropButtonAttach ~= false)
+        .. " · target frame shown: " .. tostring(tfShown) .. " · lookup on: " .. tostring(ns.settings.dropLookup ~= false) .. " · button on: " .. tostring(ns.settings.dropButton ~= false))
 end
 
 ns:WhenReady(function() UI:PlaceButton() end)
