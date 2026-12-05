@@ -29,7 +29,7 @@ res = L.execute(r"""return function(ns)
   for _, f in ipairs(ALLFRAMES) do
     local t = f.t or f.text
     local s = type(t) == "table" and t.GetText and t:GetText() or (type(t) == "string" and t) or ""
-    if type(s) == "string" and s:find("^Simulate %a+") then found = found + 1 end
+    if type(s) == "string" and (s == "Rare drop" or s == "Epic drop" or s == "Tier 1 drop" or s == "Valuable drop") then found = found + 1 end
   end
   check("hub shows simulate buttons (" .. found .. ")", found >= 3)
   local FC = FrameClass

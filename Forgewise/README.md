@@ -249,6 +249,8 @@ Prices are cached until Auctionator's data changes, and gear comparisons until y
 
 **Settings** (the button at the top of the left menu, or `/fw settings`) holds only settings: General, Professions, Auction House, Gear upgrades, Roll luck, Loot sounds, Lookup drops, Loot & wealth, World map, Appearance and Integrations. The search box searches settings.
 
+**Window size:** drag the grip in the bottom-right corner to resize the window (it remembers the size). **Size: unlocked/locked** next to it locks the size so it can't be changed by accident; right-click it to go back to the default size. Loot sounds is laid out as Which drops → Valuable drop style → Sounds → Try it → Options.
+
 ## Drop data sources (v0.23)
 - Drop rates come only from the bundled databases by default. CMaNGOS classic-db is cross-checked with the VMaNGOS world database: where both list a drop and agree within 2x, the rates are averaged; where they disagree, CMaNGOS is kept. 168 mobs only VMaNGOS has are added.
 - The addon no longer blends your kills into the rates. To turn that back on: Settings > Lookup drops > "Blend my own loot into drop rates" (sharing only works with it on).

@@ -13,6 +13,7 @@ ns.Hub = Hub
 local Th = ns.Theme
 local A = Th.A
 local W, H, RAIL_W = 800, 540, 184
+local MIN_W, MIN_H, MAX_W, MAX_H = 700, 420, 1400, 1000
 local CONTENT_W = W - RAIL_W - 36
 
 local F               -- the window
@@ -486,25 +487,26 @@ PAGES = {
           end
           local items = {
               { t = "segtabs", key = "lootSoundsTab", tabs = { { "basic", "Sounds & styles" }, { "advanced", "Advanced: build your own" } } },
-              { t = "actions", buttons = {
-                  { "Loot filter", function() if ns.LootFilter then ns.LootFilter:Open() end end, true },
-                  { "Change sounds", function() Hub:Hide(); if ns.Setup then ns.Setup:OpenPage("lootsounds") end end },
-                  { "Use your own sounds", function() if ns.Setup then ns.Setup:OpenSoundGuide() end end },
-              } },
-              { t = "text", text = "Simulate a drop: the full sound, popup and animation you'd get with your settings." },
-              { t = "actions", buttons = {
-                  { "Simulate rare drop", function() if LS then LS:Simulate("rare") end end },
-                  { "Simulate epic drop", function() if LS then LS:Simulate("epic") end end },
-                  { "Simulate tier 1 drop", function() if LS then LS:Simulate("tier1") end end },
-                  { "Simulate valuable drop", function() if LS then LS:Simulate("valuable") end end },
-              } },
           }
+          -- 1. which drops count
+          items[#items + 1] = { t = "header", text = "Which drops" }
+          items[#items + 1] = { t = "text", text = "The loot filter decides which drops get a sound and popup (presets by level, your own rules and items)." }
+          items[#items + 1] = { t = "actions", buttons = { { "Open loot filter", function() if ns.LootFilter then ns.LootFilter:Open() end end, true } } }
+          items[#items + 1] = { t = "slider", key = "dropBigValueMin", label = "Valuable drop (pets, rare items, any quality): worth at least",
+              desc = "Any tradeable drop worth this much on the AH gets your drop style, even a white item. Applies in every loot filter preset.",
+              values = { 100000, 200000, 300000, 500000, 1000000, 2000000, 5000000, 10000000 },
+              fmt = function(v) return ns:Money(v, true) end }
+          items[#items + 1] = { t = "slider", key = "jackpotMin", label = "Tier 1: any BoE epic worth at least",
+              desc = "Besides the named best-in-slot world epics, any Bind on Equip epic worth at least this at the Auction House gets the tier 1 celebration.",
+              values = { 1000000, 2000000, 3000000, 5000000, 10000000, 20000000 },
+              fmt = function(v) return ns:Money(v, true) end }
+          -- 2. how valuable drops look and sound
           if DS then
               items[#items + 1] = { t = "header", text = "Valuable drop style" }
               local opts = {}
               for _, st in ipairs(DS.STYLES) do opts[#opts + 1] = { st.key, st.label, "Like " .. st.from .. "." } end
               if ns.settings.valuableStyle == "custom" then opts[#opts + 1] = { "custom", "Custom", "Your own mix (Advanced tab)." } end
-              items[#items + 1] = { t = "choice", key = "valuableStyle", label = "Sound and animation for valuable drops", options = opts }
+              items[#items + 1] = { t = "choice", key = "valuableStyle", label = "Sound and animation", options = opts }
               items[#items + 1] = { t = "actions", buttons = {
                   { "Preview style", function() DS:Preview() end, true },
                   { "Build your own", function() Hub.lootSoundsTab = "advanced"; Hub:Render() end },
@@ -512,19 +514,28 @@ PAGES = {
               items[#items + 1] = { t = "check", opt = { key = "styleAllDrops", label = "Use this style for every big alert",
                   desc = "Epic drops, upgrades and your wanted items get this style too, instead of the standard epic popup. Tier 1 keeps its own celebration.", default = false } }
           end
+          -- 3. sounds for the other alerts
+          items[#items + 1] = { t = "header", text = "Sounds" }
           if LS then
               items[#items + 1] = { t = "text", text = "Epic: " .. Th.AC() .. LS:Label(LS:Selected("epic")) .. "|r     Rare: " ..
                   Th.AC() .. LS:Label(LS:Selected("rare")) .. "|r     Tier 1: " .. Th.AC() .. LS:Label(LS:Selected("tier1")) .. "|r" }
           end
+          items[#items + 1] = { t = "actions", buttons = {
+              { "Change sounds", function() Hub:Hide(); if ns.Setup then ns.Setup:OpenPage("lootsounds") end end },
+              { "Use your own sounds", function() if ns.Setup then ns.Setup:OpenSoundGuide() end end },
+          } }
+          -- 4. try it
+          items[#items + 1] = { t = "header", text = "Try it" }
+          items[#items + 1] = { t = "text", text = "Simulate a drop: the full sound, popup and animation you'd get with your settings." }
+          items[#items + 1] = { t = "actions", buttons = {
+              { "Rare drop", function() if LS then LS:Simulate("rare") end end },
+              { "Epic drop", function() if LS then LS:Simulate("epic") end end },
+              { "Valuable drop", function() if LS then LS:Simulate("valuable") end end },
+              { "Tier 1 drop", function() if LS then LS:Simulate("tier1") end end },
+          } }
+          -- 5. on/off switches
+          items[#items + 1] = { t = "header", text = "Options" }
           append(items, setupOptions("lootsounds"))
-          items[#items + 1] = { t = "slider", key = "dropBigValueMin", label = "Valuable drop (pets, rare items, any quality): worth at least",
-              desc = "Any tradeable drop worth this much on the AH gets the epic sound and popup, even a white item. Applies in every loot filter preset.",
-              values = { 100000, 200000, 300000, 500000, 1000000, 2000000, 5000000, 10000000 },
-              fmt = function(v) return ns:Money(v, true) end }
-          items[#items + 1] = { t = "slider", key = "jackpotMin", label = "Tier 1: any BoE epic worth at least",
-              desc = "Besides the named best-in-slot world epics, any Bind on Equip epic worth at least this at the Auction House gets the tier 1 celebration.",
-              values = { 1000000, 2000000, 3000000, 5000000, 10000000, 20000000 },
-              fmt = function(v) return ns:Money(v, true) end }
           return items
       end },
     { key = "drops", section = "settings", title = "Lookup drops", icon = "Interface\\Icons\\INV_Misc_Bag_10",
@@ -839,7 +850,7 @@ end
 -- Slider: label + value on top, [-] track [+] underneath.
 --   it = { key, label, desc?, min, max, step, pct?, fmt?, values? (list of allowed values), theme?, onRelease? }
 -- onRelease: apply only when the drag ends (scale would otherwise resize the window under the cursor).
-local SL_W = CONTENT_W - 4 - 12 - 2 * 26 - 12
+local SL_W = CONTENT_W - 4 - 12 - 2 * 26 - 12   -- recalculated when the window is resized
 function B.slider(parent, it)
     local w = acquire("slider", function()
         local f = CreateFrame("Frame", nil, parent)
@@ -952,7 +963,7 @@ function B.actions(parent, it)
         return f
     end)
     w:SetParent(parent)
-    local x = 0
+    local x, row = 0, 0
     for i, def in ipairs(it.buttons) do
         local b = w.buttons[i]
         if not b then b = Th:Button(w, "", 150, "button", 26); w.buttons[i] = b end
@@ -960,13 +971,14 @@ function B.actions(parent, it)
         local bw = math.max(120, #def[1] * 7 + 24)
         b:SetWidth(bw)
         b:SetKind(def[3] and "primary" or "button")
-        b:ClearAllPoints(); b:SetPoint("TOPLEFT", x, 0)
+        if x > 0 and x + bw > CONTENT_W - 8 then x = 0; row = row + 1 end   -- wrap instead of running off the edge
+        b:ClearAllPoints(); b:SetPoint("TOPLEFT", x, -row * 32)
         b:SetScript("OnClick", function() def[2]() end)
         b:Show()
         x = x + bw + 6
     end
     for i = #it.buttons + 1, #w.buttons do w.buttons[i]:Hide() end
-    return w, 34
+    return w, 34 + row * 32
 end
 
 -- Detected addon: status dot, name, what it's for
@@ -2167,7 +2179,7 @@ local function build()
     F.intro = Th:Text(F, 11, "dim"); F.intro:SetPoint("TOPLEFT", RAIL_W + 20, -42); F.intro:SetWidth(CONTENT_W)
     F.intro:SetJustifyV("TOP"); F.intro:SetWordWrap(true)
     F.clip = CreateFrame("Frame", nil, F)
-    F.clip:SetPoint("TOPLEFT", RAIL_W + 18, -70); F.clip:SetPoint("BOTTOMRIGHT", -12, 12)
+    F.clip:SetPoint("TOPLEFT", RAIL_W + 18, -70); F.clip:SetPoint("BOTTOMRIGHT", -12, 30)
     F.clip:SetClipsChildren(true)
     F.body = CreateFrame("Frame", nil, F.clip)
     F.body:SetWidth(CONTENT_W); F.body:SetHeight(10)
@@ -2183,8 +2195,90 @@ local function build()
     F:SetScript("OnShow", function() Hub:Render() end)
     F:Hide()
 
+    -- bottom bar: lock size + resize grip (bottom-right), like most addon windows
+    F:SetResizable(true)
+    if F.SetResizeBounds then F:SetResizeBounds(MIN_W, MIN_H, MAX_W, MAX_H)
+    elseif F.SetMinResize then F:SetMinResize(MIN_W, MIN_H); F:SetMaxResize(MAX_W, MAX_H) end
+    F.grip = CreateFrame("Button", nil, F)
+    F.grip:SetSize(16, 16); F.grip:SetPoint("BOTTOMRIGHT", -3, 3)
+    F.grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    F.grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    F.grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    F.grip:SetScript("OnMouseDown", function(_, btn)
+        if btn == "LeftButton" and not ns.settings.hubLocked then F.sizing = true; F:StartSizing("BOTTOMRIGHT") end
+    end)
+    F.grip:SetScript("OnMouseUp", function()
+        if not F.sizing then return end
+        F.sizing = false
+        F:StopMovingOrSizing()
+        ns.settings.hubSize = { math.floor(F:GetWidth() + 0.5), math.floor(F:GetHeight() + 0.5) }
+        local p, _, rp, x, y = F:GetPoint()
+        ns.settings.hubPos = { p, rp, x, y }
+        Hub:Relayout()
+    end)
+    F.grip:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT"); GameTooltip:SetText("Drag to resize"); GameTooltip:Show()
+    end)
+    F.grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    F:SetScript("OnSizeChanged", function()
+        if F.sizing then ns:Debounce("hubResize", 0.15, function() Hub:Relayout() end) end
+    end)
+    F.lock = Th:Button(F, "", 96, "button", 20)
+    F.lock:SetPoint("BOTTOMRIGHT", -24, 4)
+    F.lock:SetScript("OnClick", function()
+        ns.settings.hubLocked = not ns.settings.hubLocked
+        Hub:UpdateLock()
+    end)
+    F.lock:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
+        GameTooltip:SetText(ns.settings.hubLocked and "Size locked" or "Size unlocked")
+        GameTooltip:AddLine("Lock the window's size so it can't be resized by accident. Right-click the button to reset the size.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    F.lock:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    F.lock:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    F.lock:SetScript("OnClick", function(_, btn)
+        if btn == "RightButton" then
+            ns.settings.hubSize = nil
+            F:SetSize(W, H)
+            Hub:Relayout()
+        else
+            ns.settings.hubLocked = not ns.settings.hubLocked
+            Hub:UpdateLock()
+        end
+    end)
+
     local pos = ns.settings.hubPos
     if pos then F:ClearAllPoints(); F:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) end
+    local sz = ns.settings.hubSize
+    if sz then F:SetSize(math.max(MIN_W, math.min(MAX_W, sz[1])), math.max(MIN_H, math.min(MAX_H, sz[2]))) end
+    Hub:Relayout(true)
+    Hub:UpdateLock()
+end
+
+function Hub:UpdateLock()
+    if not F then return end
+    local locked = ns.settings.hubLocked
+    F.lock.t:SetText(locked and "Size: locked" or "Size: unlocked")
+    F.grip:SetShown(not locked)
+end
+
+-- New width: widgets are built for a width, so rebuild them for the new one.
+function Hub:Relayout(quiet)
+    if not F then return end
+    CONTENT_W = math.floor(F:GetWidth() - RAIL_W - 36)
+    SL_W = CONTENT_W - 4 - 12 - 2 * 26 - 12
+    CH_W = CONTENT_W - 4
+    F.intro:SetWidth(CONTENT_W)
+    F.body:SetWidth(CONTENT_W)
+    releaseAll()
+    for _, list in pairs(pools) do
+        for _, w in ipairs(list) do w:Hide(); w:SetParent(nil) end
+        wipe(list)
+    end
+    F.scroll = 0
+    F.body:ClearAllPoints(); F.body:SetPoint("TOPLEFT", 2, 0)
+    if not quiet then Hub:Render() end
 end
 
 function Hub:Render()
