@@ -18,7 +18,7 @@ local LIST_TOP = LIST_FULL -- header + scope tabs + item search (30 in the simpl
 local function simple() return ns.settings.luckSimple ~= false end
 -- Two views: luck (the usual meter) and loot (each player's total loot value, most first)
 local function lootView() return ns.settings.luckView == "loot" and ns.settings.luckLootValue ~= false end
-local METRICS = { "vsgroup", "luck", "loot", "winall", "winneed", "wingreed", "need", "avg", "count" }
+local METRICS = { "vsgroup", "value", "luck", "loot", "winall", "winneed", "wingreed", "need", "avg", "count" }
 local METRIC_TITLE = { vsgroup = "You vs group", mmr = "Luck MMR", luck = "Roll luck", loot = "Loot luck", winall = "Win % (all)", winneed = "Win % (Need)",
     wingreed = "Win % (Greed)", need = "Need vs greed", avg = "Average roll", count = "Rolls", value = "Loot value" }
 local WIN_FIELD = { winall = "winAll", winneed = "winNeed", wingreed = "winGreed" }
@@ -113,7 +113,7 @@ local METRIC_DESC = {
     wingreed = "Contested Greed rolls won, vs fair share",
     avg = "Raw average roll (1-100)",
     count = "How many rolls",
-    value = "What each player looted, at vendor or AH value",
+    value = "Gold: what each player looted, most first",
 }
 
 local title = CreateFrame("Button", nil, M, "BackdropTemplate")
@@ -150,7 +150,9 @@ for i, key in ipairs(METRICS) do
     Th:Style(it.desc, nil, "muted")
     it.check = txt(it, 12, "RIGHT"); it.check:SetPoint("RIGHT", -8, 0); it.check:SetText((ns.Theme.AC() .. "*|r"))
     it:SetScript("OnClick", function()
-        ns.settings.luckMetric = key
+        -- "Loot value" is the Loot tab; anything else is a luck view
+        if key == "value" then ns.settings.luckView = "loot"
+        else ns.settings.luckView = "luck"; ns.settings.luckMetric = key end
         ns.settings.luckItem = nil -- picking a view leaves item mode
         menu:Hide()
         M:Render()
@@ -161,7 +163,18 @@ end
 menu:SetHeight(#METRICS * ITEM_H + 2)
 
 function menu:Sync()
-    local cur = ns.settings.luckMetric or "luck"
+    local cur = lootView() and "value" or (ns.settings.luckMetric or "luck")
+    local n = 0
+    for _, it in ipairs(self.items) do
+        local show = it.key ~= "value" or ns.settings.luckLootValue ~= false
+        it:SetShown(show)
+        if show then
+            it:ClearAllPoints()
+            it:SetPoint("TOPLEFT", 1, -1 - n * ITEM_H); it:SetPoint("TOPRIGHT", -1, -1 - n * ITEM_H)
+            n = n + 1
+        end
+    end
+    self:SetHeight(n * ITEM_H + 2)
     for _, it in ipairs(self.items) do
         local on = it.key == cur
         it.sel:SetShown(on); it.check:SetShown(on)
@@ -807,8 +820,8 @@ function M:ApplyMode()
     local tabsOn = ns.settings.luckLootValue ~= false
     local loot = lootView()
     for _, b in ipairs(viewTabs) do b:SetShown(tabsOn); b:SetActive(tabsOn and ((b.view == "loot") == loot)) end
-    title.arrow:SetShown(not simp and not loot)
-    title:EnableMouse(not simp and not loot)
+    title.arrow:SetShown(not simp)
+    title:EnableMouse(not simp)
     viewTabs[1]:ClearAllPoints()
     where:ClearAllPoints()
     if simp then

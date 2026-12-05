@@ -57,6 +57,14 @@ res = L.execute(r"""return function(ns)
   ns.settings.luckGroupOnly = nil
   M.viewTabs[1]:GetScript("OnClick")(M.viewTabs[1])
   check("back to luck", ns.settings.luckView == "luck")
+  -- the metric dropdown has "Loot value" too, and it opens the Loot tab
+  local item
+  for _, it in ipairs(M.menu.items) do if it.key == "value" then item = it end end
+  check("dropdown lists Loot value", item ~= nil)
+  item:GetScript("OnClick")(item)
+  check("picking it switches to the Loot tab", ns.settings.luckView == "loot" and M.viewTabs[2].active)
+  for _, it in ipairs(M.menu.items) do if it.key == "luck" then it:GetScript("OnClick")(it) end end
+  check("picking Roll luck switches back", ns.settings.luckView == "luck" and ns.settings.luckMetric == "luck")
   ns.settings.luckSimple = true; M:Render()
   -- setting off: not counted
   ns.settings.luckLootValue = false
