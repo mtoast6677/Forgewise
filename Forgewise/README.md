@@ -59,7 +59,7 @@ Each of these can be turned off under **Settings > Professions**: Where to buy (
 
 **Presets** (Auto picks by level): **Leveling** below 60, **Endgame** at 60, or **Custom** (your own rules; changing any rule switches to Custom).
 - Both presets: an item your class can use (armor type, weapon type, shields and relics, required level) that's an upgrade for one of your specs gets a **Big alert**; an epic that's **20%+ better** gets the full **Tier 1** celebration, soulbound drops included. The popup shows the gain, e.g. "+24% Shadow".
-- Leveling: value cutoffs follow your level. Any BoE epic counts as tier 1 from about 10g at level 10, 19g at 20, 38g at 30, 75g at 40, 147g at 50, up to 300g; any tradeable item worth half that alerts (up to 30g); rare BoEs from 5% of it (up to 5g).
+- Leveling: a flat 20g bar until 60. Any BoE epic worth 20g+ gets tier 1, and any tradeable item worth 20g+ alerts. Rare BoEs alert from a minimum that follows your level (about 1g at 20, 4g at 40, up to 5g).
 - Endgame: rare BoEs from 5g, tier 1 for chased BiS epics or 300g+, and any tradeable item worth 30g+.
 
 - **Rules:** rare and epic Bind on Equip items, each with its own minimum AH value; tier 1 (the BoE epics people chase, or any BoE epic worth a set amount); and an optional "any tradeable item worth at least X" rule.

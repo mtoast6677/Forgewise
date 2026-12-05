@@ -113,19 +113,19 @@ end
 -- Presets: Leveling (below 60) and Endgame (60), picked automatically by level
 ---------------------------------------------------------------------------
 LF.MAX_LEVEL = 60
+LF.LEVELING_GOLD = 200000   -- 20g: Leveling's Tier 1 epic and valuable-item bar
 -- Values each preset uses. Anything not listed comes from your own (Custom) settings.
 LF.PRESETS = {
-    -- Value cutoffs follow a curve that tracks gold income while leveling:
-    -- tier 1 at about 10g (lvl 10), 19g (20), 38g (30), 75g (40), 147g (50), up to 300g.
-    -- So a 20g drop at level 20 is a tier 1 moment; at 50 it's just a nice drop.
+    -- Leveling: a flat 20g bar for gold, all the way to 60. Any BoE epic worth 20g+ is a
+    -- Tier 1 moment, and any tradeable item worth 20g+ gets an alert. Only the rare (blue)
+    -- BoE minimum follows your level (5% of LF.TierValue, up to 5g).
     leveling = function(level)
-        local t1 = LF.TierValue(level)
         return {
             dropUpgrades = true, bigUpgradeTier1 = true,
-            dropSoundRare = true, dropRareMin = math.min(50000, math.floor(t1 * 0.05)),   -- 5% of tier 1, up to 5g
+            dropSoundRare = true, dropRareMin = math.min(50000, math.floor(LF.TierValue(level) * 0.05)),
             dropSoundEpic = true, dropEpicMin = 0,
-            jackpotFx = true, jackpotMin = t1,
-            dropValuable = true, dropValuableMin = math.min(300000, math.floor(t1 * 0.5)), -- half of tier 1, up to 30g
+            jackpotFx = true, jackpotMin = LF.LEVELING_GOLD,
+            dropValuable = true, dropValuableMin = LF.LEVELING_GOLD,
         }
     end,
     endgame = function()
@@ -138,7 +138,8 @@ LF.PRESETS = {
         }
     end,
 }
--- Tier 1 value for a level, in copper: 5g x 1.07^level, between 10g and 300g, rounded to the gold.
+-- Level curve, in copper: 5g x 1.07^level, between 10g and 300g, rounded to the gold.
+-- Leveling uses it only for the rare BoE minimum (5% of it).
 function LF.TierValue(level)
     local g = math.floor(5 * 1.07 ^ (level or 1) + 0.5)
     return math.max(10, math.min(300, g)) * 10000
@@ -414,8 +415,8 @@ function LF:Refresh()
     if mode == "custom" then
         F.presetNote:SetText("Custom: the rules below are yours. Pick Auto to go back to level-based filtering.")
     elseif mode == "leveling" then
-        F.presetNote:SetText(("Leveling%s (level %d): usable upgrades alert, big epic upgrades get Tier 1, and value cutoffs scale with your level (Tier 1 from %s). Changing a rule switches to Custom.")
-            :format(auto and ", picked by level" or "", level(), ns:Money(LF.TierValue(level()), true)))
+        F.presetNote:SetText(("Leveling%s (level %d): usable upgrades alert, big epic upgrades get Tier 1, any BoE epic worth %s+ gets Tier 1 and any tradeable item worth %s+ alerts, until %d. Changing a rule switches to Custom.")
+            :format(auto and ", picked by level" or "", level(), ns:Money(LF.LEVELING_GOLD, true), ns:Money(LF.LEVELING_GOLD, true), LF.MAX_LEVEL))
     else
         F.presetNote:SetText(("Endgame%s: usable upgrades alert, big epic upgrades and chased BiS epics get Tier 1, plus any tradeable item worth 30g+. Changing a rule switches to Custom.")
             :format(auto and ", picked at level " .. LF.MAX_LEVEL or ""))

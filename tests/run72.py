@@ -51,13 +51,19 @@ res = L.execute(r"""return function(ns)
   check("3g BoE blue alerts at 30", (C(7)) == "rare")
   LVL = 50
   check("...but not at 50 (min 5g cap)", LF:Get("dropRareMin") == 50000 and (C(7)) == nil)
-  check("leveling valuable rule: half of tier 1, capped at 30g", LF:Get("dropValuable") == true and LF:Get("dropValuableMin") == 300000)
+  check("leveling valuable rule: flat 20g", LF:Get("dropValuable") == true and LF:Get("dropValuableMin") == 200000)
+  check("leveling tier 1 value: flat 20g at 50", LF:Get("jackpotMin") == 200000)
   LVL = 20
   ITEMS[8] = { "Rare Lvl20 Epic", 4, 2, 20, "INVTYPE_WAIST", 4, 2 }   -- leather: not usable by a priest, so value decides
   PRICES[8] = 220000; PCT[8] = nil
   check("level 20: a 20g BoE epic is tier 1 by value", select(2, LF:Classify(L(8))) == "value")
   LVL = 50
-  check("level 50: the same 20g epic is a normal epic alert", (LF:Classify(L(8) .. " ")) == "epic")
+  check("level 50: the same 22g epic is still tier 1 (flat 20g to 60)", select(2, LF:Classify(L(8) .. " ")) == "value")
+  LVL = 10
+  check("level 10: tier 1 bar is 20g too", LF:Get("jackpotMin") == 200000 and LF:Get("dropValuableMin") == 200000)
+  PRICES[8] = 150000
+  check("level 10: a 15g epic is not tier 1", select(2, LF:Classify(L(8) .. "  ")) ~= "value")
+  PRICES[8] = 220000
   -- endgame
   LVL = 60
   check("level 60 = Endgame (auto)", LF:Mode() == "endgame")
