@@ -149,7 +149,8 @@ function LS:Check(links, source, retried)
         LS:Jackpot(bestLink, bestWhy, bestValue, bestDetail)
     elseif best then
         LS:Play(best)
-        local title = (bestWhy == "list" and "Wanted drop!") or (bestWhy == "worth" and "Valuable drop!") or (bestWhy == "upgrade" and "Upgrade!") or nil
+        local title = (bestWhy == "list" and "Wanted drop!") or ((bestWhy == "worth" or bestWhy == "bigworth") and "Valuable drop!") or (bestWhy == "upgrade" and "Upgrade!") or nil
+        if bestWhy == "bigworth" and bestValue and not bestDetail then bestDetail = "worth " .. ns:Money(bestValue, true) .. " on the AH" end
         LS:Toast(best, bestLink, title, bestDetail)
     elseif pending and not retried then
         -- item data arrives a moment later the first time an item is seen

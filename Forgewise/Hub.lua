@@ -438,6 +438,10 @@ PAGES = {
                   Th.AC() .. LS:Label(LS:Selected("rare")) .. "|r     Tier 1: " .. Th.AC() .. LS:Label(LS:Selected("tier1")) .. "|r" }
           end
           append(items, setupOptions("lootsounds"))
+          items[#items + 1] = { t = "slider", key = "dropBigValueMin", label = "Valuable drop (pets, rare items, any quality): worth at least",
+              desc = "Any tradeable drop worth this much on the AH gets the epic sound and popup, even a white item. Applies in every loot filter preset.",
+              values = { 100000, 200000, 300000, 500000, 1000000, 2000000, 5000000, 10000000 },
+              fmt = function(v) return ns:Money(v, true) end }
           items[#items + 1] = { t = "slider", key = "jackpotMin", label = "Tier 1: any BoE epic worth at least",
               desc = "Besides the named best-in-slot world epics, any Bind on Equip epic worth at least this at the Auction House gets the tier 1 celebration.",
               values = { 1000000, 2000000, 3000000, 5000000, 10000000, 20000000 },

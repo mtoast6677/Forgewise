@@ -74,7 +74,7 @@ LF.Value = ahValue
 local function passes(value, min) return (min or 0) <= 0 or (value and value >= min) end
 
 -- What should this drop do? action ("tier1" | "epic" | "rare" | nil), reason, value, pending, detail.
--- reason: "list" (your items), "upgrade", "bis" / "value" (tier 1), "boe", "worth" (any item rule)
+-- reason: "list" (your items), "upgrade", "bis" / "value" (tier 1), "bigworth" (valuable drop), "boe", "worth" (any item rule)
 function LF:Classify(link)
     if not link then return nil end
     local itemID = C_Item.GetItemInfoInstant(link)
@@ -100,6 +100,13 @@ function LF:Classify(link)
     if G("jackpotFx") ~= false and ns.LootSounds and ns.LootSounds.IsTier1 then
         local t1, why, v = ns.LootSounds:IsTier1(link, G("jackpotMin"))
         if t1 then return "tier1", why, v or value end
+    end
+    -- valuable drops of any kind (pets, rare world items, even white ones): a big alert.
+    -- Your own bar in every preset (Settings > Loot sounds or the loot filter).
+    -- (rare and epic BoE gear keep their own rules and minimums below)
+    local boeGear = info.bindType == BIND_ON_EQUIP and q >= 3
+    if not boeGear and G("dropBigValue") ~= false and value and value >= (G("dropBigValueMin") or 500000) then
+        return "epic", "bigworth", value
     end
     if info.bindType == BIND_ON_EQUIP then
         if q >= 4 and G("dropSoundEpic") ~= false and passes(value, G("dropEpicMin")) then return "epic", "boe", value end
@@ -163,7 +170,8 @@ function LF:PresetValues()
 end
 
 -- The value a rule uses right now (preset first, then your settings, then defaults).
-local DEFAULTS = { dropUpgrades = true, bigUpgradeTier1 = true, bigUpgradePct = 0.20, upgradeMinPct = 0.03 }
+local DEFAULTS = { dropUpgrades = true, bigUpgradeTier1 = true, bigUpgradePct = 0.20, upgradeMinPct = 0.03,
+    dropBigValue = true, dropBigValueMin = 500000 }
 function LF:Get(key)
     local p = LF:PresetValues()
     if p and p[key] ~= nil then return p[key] end
@@ -241,6 +249,8 @@ local RULES = {
       values = { 0, 100000, 500000, 1000000, 2000000, 5000000 } },
     { on = "jackpotFx", min = "jackpotMin", label = "Tier 1: chased BiS epics, or any BoE epic", hint = "worth",
       values = { 500000, 1000000, 2000000, 3000000, 5000000, 10000000, 20000000 } },
+    { on = "dropBigValue", min = "dropBigValueMin", label = "Valuable drop: pets, rare items, any quality", hint = "worth at least", free = true,
+      values = { 100000, 200000, 300000, 500000, 1000000, 2000000, 5000000, 10000000 } },
     { on = "dropValuable", min = "dropValuableMin", label = "Any tradeable item (any quality)", hint = "worth at least",
       values = { 50000, 100000, 200000, 300000, 500000, 1000000, 2000000 } },
 }
@@ -254,11 +264,14 @@ local function isOn(r)
     if r.on == "dropValuable" then return v == true end
     return v ~= false
 end
-local function editing() if LF:Mode() ~= "custom" then LF:MakeCustom() end end
+local function editing(r)
+    if r and r.free then return end   -- your own setting in every preset
+    if LF:Mode() ~= "custom" then LF:MakeCustom() end
+end
 
 local function step(r, dir)
     if not r.values then return end
-    editing()
+    editing(r)
     local cur = LF:Get(r.min) or r.values[1]
     local idx = 1
     for i, v in ipairs(r.values) do if v <= cur + 1e-9 then idx = i end end
@@ -269,7 +282,7 @@ end
 local function build()
     local Th = ns.Theme
     F = CreateFrame("Frame", "ForgewiseLootFilter", UIParent, "BackdropTemplate")
-    F:SetSize(520, 660)
+    F:SetSize(520, 690)
     F:SetPoint("CENTER", 0, 40)
     F:SetFrameStrata("DIALOG")
     F:SetToplevel(true)   -- clicking a window brings it to the front
@@ -315,7 +328,7 @@ local function build()
             row.minus:Hide(); row.plus:Hide(); row.hint:Hide()
             row.value:ClearAllPoints(); row.value:SetPoint("RIGHT", 0, 0); row.value:SetWidth(120)
         end
-        row:SetScript("OnClick", function() local on = isOn(r); editing(); ns.settings[r.on] = not on; LF:Refresh() end)
+        row:SetScript("OnClick", function() local on = isOn(r); editing(r); ns.settings[r.on] = not on; LF:Refresh() end)
         row.minus:SetScript("OnClick", function() step(r, -1); LF:Refresh() end)
         row.plus:SetScript("OnClick", function() step(r, 1); LF:Refresh() end)
         row.r = r

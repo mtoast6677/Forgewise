@@ -63,6 +63,7 @@ Each of these can be turned off under **Settings > Professions**: Where to buy (
 - Endgame: rare BoEs from 5g, tier 1 for chased BiS epics or 300g+, and any tradeable item worth 30g+.
 
 - **Rules:** rare and epic Bind on Equip items, each with its own minimum AH value; tier 1 (the BoE epics people chase, or any BoE epic worth a set amount); and an optional "any tradeable item worth at least X" rule.
+- **Valuable drop:** any tradeable item worth **50g+** on the AH, whatever its quality (a pet, a rare world item, even a white item), gets the epic sound and a "Valuable drop!" popup with its value. The bar is your own setting in every preset: change it in the loot filter or under Settings → Loot sounds. Rare and epic Bind on Equip gear keeps its own rules above. Soulbound items have no AH value, so add those under Your items.
 - **Your items:** add anything by name or shift-click: a recipe, a mount, a world epic, even soulbound loot. Each one gets an action: **Alert**, **Big alert**, **Tier 1** (the full celebration) or **Ignore** (silence a BoE you don't care about). Your items win over the rules. Test plays exactly what happens when it drops.
 
 ## Celebrations
