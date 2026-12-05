@@ -267,6 +267,11 @@ function S:Celebrate(t, item)
     local FX = ns.FX
     if not FX or ns.settings.streakFx == false then return end
     local C = FX.COLORS
+    if type(item.fx) == "table" and item.fx.style then   -- a drop style (DropStyles.lua)
+        local ok = pcall(ns.DropStyles.Animate, ns.DropStyles, t, item.fx.style, item.fx.link)
+        if not ok and ns.settings.luckDebug then ns:Print("|cff888888[fx] drop style failed|r") end
+        return
+    end
     local kind = item.fx or (not item.custom and item.kind) or nil
     if not kind then return end
     local tier = math.max(1, math.min(3, item.tier or 1))

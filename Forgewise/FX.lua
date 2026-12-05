@@ -140,6 +140,7 @@ end
 
 -- Stop everything now: no glow, no flash, no dim, no particles, no pending tweens.
 function FX:ClearAll()
+    if screen then screen:ClearAllPoints(); screen:SetAllPoints(UIParent) end
     wipe(tweens)
     for _, q in ipairs(parts) do q.tex:Hide(); q.free = true end
     wipe(parts)
@@ -339,6 +340,21 @@ function FX:Shake(frame, amp, dur)
         frame:ClearAllPoints()
         if p >= 1 then frame:SetPoint(p1, rel, p2, x, y) return end
         frame:SetPoint(p1, rel, p2, x + (math.random() * 2 - 1) * k, y + (math.random() * 2 - 1) * k)
+    end)
+end
+
+-- Shake the effects layer (glow, sparks, flashes). WoW doesn't let addons move the 3D view,
+-- so this plus shaking the popup is the screen shake.
+function FX:ScreenShake(amp, dur)
+    if reduced() then return end
+    local s = getScreen()
+    FX:Tween(dur, function(p)
+        local k = amp * (1 - p)
+        local dx, dy = 0, 0
+        if p < 1 then dx, dy = (math.random() * 2 - 1) * k, (math.random() * 2 - 1) * k end
+        s:ClearAllPoints()
+        s:SetPoint("TOPLEFT", UIParent, "TOPLEFT", dx, dy)
+        s:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", dx, dy)
     end)
 end
 

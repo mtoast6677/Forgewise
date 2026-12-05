@@ -54,6 +54,11 @@ end
 
 -- Push a changed setting out to every feature that reads it
 function Hub:Applied(key)
+    if ns.DropStyles then
+        if key == "valuableStyle" and ns.settings.valuableStyle ~= "custom" then ns.DropStyles:Pick(ns.settings.valuableStyle) end
+        ns.DropStyles:Changed(key)
+        if key == "vs_sound" and ns.LootSounds then ns.LootSounds:Preview(ns.settings.vs_sound, true) end
+    end
     ns:RefreshAll()
     if ns.DropsUI then
         pcall(ns.DropsUI.UpdateButton, ns.DropsUI)
@@ -442,7 +447,45 @@ PAGES = {
       intro = "A sound and popup the moment a valuable Bind on Equip item drops.",
       build = function()
           local LS = ns.LootSounds
+          local DS = ns.DropStyles
+          local tab = Hub.lootSoundsTab or "basic"
+          if tab == "advanced" and DS then
+              local items = { { t = "segtabs", key = "lootSoundsTab", tabs = { { "basic", "Sounds & styles" }, { "advanced", "Advanced: build your own" } } } }
+              items[#items + 1] = { t = "text", text = "Build your own valuable-drop style. Changing anything here switches to \"Custom\"; pick a style to start from it again." }
+              local opts = {}
+              for _, st in ipairs(DS.STYLES) do opts[#opts + 1] = { st.key, st.label, st.from } end
+              opts[#opts + 1] = { "custom", "Custom", "Your own mix, built below." }
+              items[#items + 1] = { t = "choice", key = "valuableStyle", label = "Start from", options = opts }
+              items[#items + 1] = { t = "actions", buttons = { { "Preview", function() DS:Preview() end, true } } }
+              items[#items + 1] = { t = "header", text = "Sound" }
+              local sopts = {}
+              for _, c in ipairs(LS.CHOICES) do
+                  if c.group == "Addon (game styles)" or c.group == "Addon (epic)" or c.group == "Addon (rare)" or c.key == "jackpot" or c.own then
+                      sopts[#sopts + 1] = { c.key, c.label }
+                  end
+              end
+              items[#items + 1] = { t = "choice", key = "vs_sound", label = "Sound", options = sopts }
+              items[#items + 1] = { t = "header", text = "Animation" }
+              items[#items + 1] = { t = "choice", key = "vs_color", label = "Colour", options = {
+                  { "gold", "Gold" }, { "item", "Item quality" }, { "epic", "Purple" }, { "rare", "Blue" }, { "green", "Green" } } }
+              local LVL = { [0] = "Off", "Light", "Medium", "Strong" }
+              items[#items + 1] = { t = "step", key = "vs_glow", label = "Screen-edge glow", min = 0, max = 3, step = 1, labels = LVL }
+              items[#items + 1] = { t = "step", key = "vs_shake", label = "Shake (popup and effects; WoW can't shake the 3D view)", min = 0, max = 3, step = 1, labels = LVL }
+              items[#items + 1] = { t = "step", key = "vs_sparks", label = "Spark burst", min = 0, max = 3, step = 1, labels = LVL }
+              for _, e in ipairs({ { "vs_coins", "Coin shower", "Gold coins rain down around the popup." },
+                                   { "vs_beam", "Light beam", "A pillar of light rises under the popup." },
+                                   { "vs_rays", "Spinning rays", "Rays turn behind the item icon." },
+                                   { "vs_ring", "Shockwave ring", "A ring bursts out from the icon." },
+                                   { "vs_punch", "Popup slam", "The popup lands with a punch." },
+                                   { "vs_flash", "Screen flash", "A quick white flash." },
+                                   { "vs_dim", "Darken the screen", "The screen dims for a moment so the drop stands out." } }) do
+                  items[#items + 1] = { t = "check", opt = { key = e[1], label = e[2], desc = e[3], default = false } }
+              end
+              items[#items + 1] = { t = "actions", buttons = { { "Preview", function() DS:Preview() end, true } } }
+              return items
+          end
           local items = {
+              { t = "segtabs", key = "lootSoundsTab", tabs = { { "basic", "Sounds & styles" }, { "advanced", "Advanced: build your own" } } },
               { t = "actions", buttons = {
                   { "Loot filter", function() if ns.LootFilter then ns.LootFilter:Open() end end, true },
                   { "Change sounds", function() Hub:Hide(); if ns.Setup then ns.Setup:OpenPage("lootsounds") end end },
@@ -453,8 +496,22 @@ PAGES = {
                   { "Simulate rare drop", function() if LS then LS:Simulate("rare") end end },
                   { "Simulate epic drop", function() if LS then LS:Simulate("epic") end end },
                   { "Simulate tier 1 drop", function() if LS then LS:Simulate("tier1") end end },
+                  { "Simulate valuable drop", function() if LS then LS:Simulate("valuable") end end },
               } },
           }
+          if DS then
+              items[#items + 1] = { t = "header", text = "Valuable drop style" }
+              local opts = {}
+              for _, st in ipairs(DS.STYLES) do opts[#opts + 1] = { st.key, st.label, "Like " .. st.from .. "." } end
+              if ns.settings.valuableStyle == "custom" then opts[#opts + 1] = { "custom", "Custom", "Your own mix (Advanced tab)." } end
+              items[#items + 1] = { t = "choice", key = "valuableStyle", label = "Sound and animation for valuable drops", options = opts }
+              items[#items + 1] = { t = "actions", buttons = {
+                  { "Preview style", function() DS:Preview() end, true },
+                  { "Build your own", function() Hub.lootSoundsTab = "advanced"; Hub:Render() end },
+              } }
+              items[#items + 1] = { t = "check", opt = { key = "styleAllDrops", label = "Use this style for every big alert",
+                  desc = "Epic drops, upgrades and your wanted items get this style too, instead of the standard epic popup. Tier 1 keeps its own celebration.", default = false } }
+          end
           if LS then
               items[#items + 1] = { t = "text", text = "Epic: " .. Th.AC() .. LS:Label(LS:Selected("epic")) .. "|r     Rare: " ..
                   Th.AC() .. LS:Label(LS:Selected("rare")) .. "|r     Tier 1: " .. Th.AC() .. LS:Label(LS:Selected("tier1")) .. "|r" }
@@ -706,7 +763,7 @@ function B.choice(parent, it)
     w.label:SetTextColor(Th:Color(it.dimmed and "muted" or "text"))
     local cur = ns.settings[it.key]
     if cur == nil and ns.defaults then cur = ns.defaults[it.key] end
-    local x = 4
+    local x, row = 4, 0
     local curDesc
     for i, opt in ipairs(it.options) do
         local b = w.buttons[i]
@@ -717,7 +774,8 @@ function B.choice(parent, it)
         b.t:SetText(opt[2])
         local bw = math.max(70, #opt[2] * 7 + 20)
         b:SetWidth(bw)
-        b:ClearAllPoints(); b:SetPoint("TOPLEFT", x, -24)
+        if x > 4 and x + bw > CONTENT_W - 8 then x = 4; row = row + 1 end   -- wrap long option lists
+        b:ClearAllPoints(); b:SetPoint("TOPLEFT", x, -24 - row * 26)
         x = x + bw + 4
         local on = cur == opt[1]
         b:SetKind(on and "primary" or "button")
@@ -732,8 +790,8 @@ function B.choice(parent, it)
         b:Show()
     end
     for i = #it.options + 1, #w.buttons do w.buttons[i]:Hide() end
-    local h = 50
-    w.desc:ClearAllPoints(); w.desc:SetPoint("TOPLEFT", 4, -50)
+    local h = 50 + row * 26
+    w.desc:ClearAllPoints(); w.desc:SetPoint("TOPLEFT", 4, -h)
     if curDesc then
         w.desc:SetText(curDesc)
         h = h + estimateHeight(w.desc, curDesc, CONTENT_W - 12, 10) + 6
@@ -762,7 +820,7 @@ function B.step(parent, it)
     end
     local function show()
         local v = cur()
-        w.value:SetText(it.pct and (math.floor(v * 100 + 0.5) .. "%") or tostring(v))
+        w.value:SetText((it.labels and it.labels[v]) or (it.pct and (math.floor(v * 100 + 0.5) .. "%")) or tostring(v))
     end
     local function nudge(d)
         local v = cur() + d * it.step

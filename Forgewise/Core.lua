@@ -1,7 +1,7 @@
 -- Forgewise: core (namespace, events, saved variables, helpers)
 local ADDON, ns = ...
 ns.name = ADDON
-ns.version = "1.0.46"
+ns.version = "1.0.47"
 ns.PATH = "Interface\\AddOns\\" .. ADDON .. "\\"   -- works whatever the folder is called
 ns.ICON = ns.PATH .. "Media\\Icon"   -- 64x64, round, for small spots (minimap, addon list)
 ns.LOGO = ns.PATH .. "Media\\Logo"   -- 256x256 ringed logo
@@ -230,6 +230,8 @@ ns.defaults = {
     jackpotMin = 3000000,     -- copper: any BoE epic worth this much at the AH counts as tier 1 (300g)
     dropRareMin = 0,          -- loot filter: rare BoEs alert from this AH value (0 = any)
     dropEpicMin = 0,          -- loot filter: epic BoEs alert from this AH value (0 = any)
+    valuableStyle = "goldrush", -- drop style for valuable drops (DropStyles.lua); "custom" = Advanced
+    styleAllDrops = false,    -- use the drop style for every big (epic-level) alert too
     dropBigValue = true,      -- loot filter: big alert for any tradeable drop (pets, rare items, any quality)
     dropBigValueMin = 500000, --   worth at least 50g (your own bar in every preset)
     dropValuable = false,     -- loot filter: alert for any tradeable item worth dropValuableMin

@@ -66,6 +66,16 @@ Each of these can be turned off under **Settings > Professions**: Where to buy (
 - **Valuable drop:** any tradeable item worth **50g+** on the AH, whatever its quality (a pet, a rare world item, even a white item), gets the epic sound and a "Valuable drop!" popup with its value. The bar is your own setting in every preset: change it in the loot filter or under Settings → Loot sounds. Rare and epic Bind on Equip gear keeps its own rules above. Soulbound items have no AH value, so add those under Your items.
 - **Your items:** add anything by name or shift-click: a recipe, a mount, a world epic, even soulbound loot. Each one gets an action: **Alert**, **Big alert**, **Tier 1** (the full celebration) or **Ignore** (silence a BoE you don't care about). Your items win over the rules. Test plays exactly what happens when it drops.
 
+## Drop styles (valuable drops)
+Valuable drops (the 50g+ rule) play in a **drop style**: a sound and animation combo. Pick one under Settings → Loot sounds and press **Preview style**:
+- **Gold Rush** (default): coins rain down, gold glow, shockwave ring and the Jackpot Coins sound. Like slot machines and Diablo's gold pickups.
+- **Loot Beam:** a pillar of light under the popup with spinning rays. Like Diablo III and Path of Exile drop beams.
+- **Big Impact:** the screen darkens and flashes, then a strong shake, a big spark burst and a shockwave. Like Destiny exotics and Path of Exile's mirror drops.
+- **Card Reveal:** darkened screen, rays and a slam. Like opening a card pack.
+- **Arcade:** a chiptune jingle with a light shake. **Neon Drop:** purple glow, sparks and rays with a synth hit. **Subtle:** a soft chime and glow.
+
+**Advanced: build your own** mixes the sound, colour, edge glow, shake, sparks, coin shower, light beam, rays, shockwave, popup slam, screen flash and darkening. Any change there makes it your Custom style. "Use this style for every big alert" applies it to epic drops, upgrades and wanted items too; tier 1 keeps its own show. WoW doesn't let addons move the 3D view, so the shake moves the popup and the effects layer.
+
 ## Celebrations
 - **Streaks:** lucky streaks get a brass fanfare, a green glow around the screen edges, a burst of sparks and golden rays spinning behind the star. Unlucky streaks get a heavy "dun, dun, DUNNN", two red heartbeat pulses, a shake and falling embers. Rarer streaks get bigger effects.
 - **BoE drops:** the drop popup glows in the item's colour with a burst of sparks; epics also get spinning rays.

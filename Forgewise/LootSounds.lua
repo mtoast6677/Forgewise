@@ -147,6 +147,13 @@ function LS:Check(links, source, retried)
     if best == "tier1" then
         LS:PlayJackpotSound()
         LS:Jackpot(bestLink, bestWhy, bestValue, bestDetail)
+    elseif best and ns.DropStyles and (bestWhy == "bigworth" or (ns.settings.styleAllDrops and best == "epic")) then
+        -- valuable drops (and, if you like, every big alert) in your drop style
+        local title = (bestWhy == "list" and "Wanted drop!") or (bestWhy == "upgrade" and "Upgrade!") or (bestWhy == "bigworth" and "Valuable drop!") or "Epic drop!"
+        local detail = bestLink
+        if bestValue and bestValue > 0 then detail = detail .. "  ·  ~" .. ns:Money(bestValue, true) end
+        if bestDetail then detail = detail .. "  ·  |cff59ff73" .. bestDetail .. "|r" end
+        ns.DropStyles:Play(bestLink, title, detail)
     elseif best then
         LS:Play(best)
         local title = (bestWhy == "list" and "Wanted drop!") or ((bestWhy == "worth" or bestWhy == "bigworth") and "Valuable drop!") or (bestWhy == "upgrade" and "Upgrade!") or nil
@@ -409,6 +416,7 @@ end
 function LS:Simulate(tier)
     LS:StopShow()
     if tier == "tier1" or tier == "jackpot" then return LS:TestJackpot() end
+    if tier == "valuable" and ns.DropStyles then return ns.DropStyles:Preview() end
     tier = (tier == "rare") and "rare" or "epic"
     if ns.settings.dropSounds ~= false then LS:Play(tier) end
     if ns.settings.dropToast == false then

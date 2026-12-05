@@ -39,11 +39,11 @@ res = L.execute(r"""return function(ns)
   ns.settings.dropBigValue = nil
   -- toast says what it's worth
   local toast
-  local oT = ns.LootSounds.Toast
-  ns.LootSounds.Toast = function(self, tier, link, title, extra) toast = { tier = tier, title = title, extra = extra } end
+  local oN = ns.Streaks.Notify
+  ns.Streaks.Notify = function(self, title, detail) toast = { title = title, extra = detail } end
   ns.LootSounds:Check({ L(8485) }, "test")
-  check("popup: Valuable drop! with its value (" .. tostring(toast and toast.extra) .. ")", toast and toast.title == "Valuable drop!" and toast.extra and toast.extra:find("AH", 1, true))
-  ns.LootSounds.Toast = oT
+  check("popup: Valuable drop! with its value (" .. tostring(toast and toast.extra) .. ")", toast and toast.title == "Valuable drop!" and toast.extra and toast.extra:find("~", 1, true))
+  ns.Streaks.Notify = oN
   return table.concat(out, "\n")
 end""")(ns)
 print(res); print("FAILS:", res.count("FAIL "))
