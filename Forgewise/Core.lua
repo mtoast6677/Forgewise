@@ -1,7 +1,7 @@
 -- Forgewise: core (namespace, events, saved variables, helpers)
 local ADDON, ns = ...
 ns.name = ADDON
-ns.version = "1.0.45"
+ns.version = "1.0.46"
 ns.PATH = "Interface\\AddOns\\" .. ADDON .. "\\"   -- works whatever the folder is called
 ns.ICON = ns.PATH .. "Media\\Icon"   -- 64x64, round, for small spots (minimap, addon list)
 ns.LOGO = ns.PATH .. "Media\\Logo"   -- 256x256 ringed logo
@@ -763,7 +763,7 @@ SlashCmdList.WOWFORDUMMIES = function(msg)
         else ns.Peers:PrintList() end
         return
     elseif cmd == "loot" then
-        if ns.Hub then ns.Hub.lootTab = "loot"; ns.Hub:Open("loot") end
+        if ns.Hub then ns.Hub.lootTab = (arg == "players" and "players") or "loot"; ns.Hub:Open("loot") end
         return
     elseif cmd == "lifetime" or cmd == "life" then
         if ns.DropsUI then ns.DropsUI:OpenTab("life") end

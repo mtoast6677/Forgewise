@@ -144,6 +144,20 @@ function R:SessionLabel()
     return d.name and ("since " .. d.name) or "this session"
 end
 
+-- Everyone whose loot you've seen (all characters), most loot value first.
+function R:LootPlayers(query)
+    local out = {}
+    query = query and query:lower() or ""
+    for name, st in pairs(R:Scope("lifetime")) do
+        if (st.lootValue or 0) > 0 and (query == "" or name:lower():find(query, 1, true)) then
+            out[#out + 1] = { name = name, class = st.class, value = st.lootValue, items = st.lootItems or 0,
+                runs = st.lootRuns or 0, first = st.lootFirst, last = st.lootLast, best = st.best }
+        end
+    end
+    table.sort(out, function(a, b) return a.value > b.value end)
+    return out
+end
+
 -- Clear the current session/instance tally, keeping which instance it is.
 function R:ResetSession()
     local d = db().dungeon or {}
@@ -547,6 +561,22 @@ local function addLootValue(name, link, qty, tries)
         st.lootValue = (st.lootValue or 0) + v
         st.lootItems = (st.lootItems or 0) + (qty or 1)
         remember(st, name)
+    end
+    -- loot history per player (all characters): when, how many runs together, best items
+    local lt = R:Scope("lifetime")[name]
+    if lt then
+        local now = time()
+        lt.lootFirst = lt.lootFirst or now
+        lt.lootLast = now
+        local run = db().dungeon and db().dungeon.started or 0
+        if lt.lootRun ~= run then lt.lootRun = run; lt.lootRuns = (lt.lootRuns or 0) + 1 end
+        lt.best = lt.best or {}
+        local b = lt.best
+        if #b < 5 or v > (b[#b].v or 0) then
+            b[#b + 1] = { l = link, v = v, n = qty or 1, t = now }
+            table.sort(b, function(x, y) return x.v > y.v end)
+            for i = #b, 6, -1 do b[i] = nil end
+        end
     end
     R:Changed()
 end

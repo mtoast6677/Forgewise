@@ -145,8 +145,30 @@ PAGES = {
       build = function()
           local tab = Hub.lootTab or "loot"
           local items = {
-              { t = "segtabs", key = "lootTab", tabs = { { "loot", "Loot" }, { "session", "Session" }, { "wealth", "Wealth" } } },
+              { t = "segtabs", key = "lootTab", tabs = { { "loot", "Loot" }, { "session", "Session" }, { "players", "Players" }, { "wealth", "Wealth" } } },
           }
+          if tab == "players" then
+              local R = ns.Rolls
+              if not R or ns.settings.luckLootValue == false then
+                  items[#items + 1] = { t = "text", text = "Loot value tracking is off. Turn it on under Settings > Roll luck > Track loot value." }
+                  return items
+              end
+              items[#items + 1] = { t = "searchbox", hint = "Search players", qkey = "lootPlayerQuery", noSort = true }
+              local rows = R:LootPlayers(Hub.lootPlayerQuery)
+              local total = 0
+              for _, r in ipairs(rows) do total = total + r.value end
+              items[#items + 1] = { t = "lphead", count = #rows, total = total }
+              for i, r in ipairs(rows) do
+                  if i > 200 then break end
+                  items[#items + 1] = { t = "lprow", r = r, rank = i }
+              end
+              if #rows == 0 then
+                  items[#items + 1] = { t = "text", text = (Hub.lootPlayerQuery or "") ~= "" and ("Nobody matches \"" .. Hub.lootPlayerQuery .. "\".")
+                      or "No loot recorded yet. Everyone's loot in your groups is added up as it drops (from 1.0.35 on)." }
+              end
+              items[#items + 1] = { t = "text", text = "Everything each player looted while grouped with you, across all your characters. Items count at the higher of vendor price and AH value. Hover a player for their best drops." }
+              return items
+          end
           local LL = ns.LootLog
           if tab == "wealth" then
               if ns.settings.wealth == false or not ns.Wealth then
@@ -1572,6 +1594,68 @@ function B.charrow(parent, it)
     return w, 22
 end
 
+local LP_X = { 30, 330, 400, 450, 540 } -- name, looted, items, runs, last
+function B.lphead(parent, it)
+    local w = acquire("lphead", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f.c = {}
+        for i, lbl in ipairs({ "Player", "Looted", "Items", "Runs", "Last seen" }) do
+            local t = Th:Text(f, 10, "muted", i == 1 and "LEFT" or "RIGHT")
+            if i == 1 then t:SetPoint("LEFT", LP_X[1], 0) else t:SetPoint("RIGHT", f, "LEFT", LP_X[i] + 40, 0) end
+            t:SetText(lbl)
+            f.c[i] = t
+        end
+        f.sum = Th:Text(f, 10, "dim", "LEFT"); f.sum:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 6, 2)
+        return f
+    end)
+    w:SetParent(parent)
+    w.sum:SetText(("%d player%s · %s looted in all"):format(it.count, it.count == 1 and "" or "s", gold(it.total)))
+    return w, 30
+end
+
+function B.lprow(parent, it)
+    local w = acquire("lprow", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f.hl = Th:Hover(f)
+        f:EnableMouse(true)
+        f.rank = Th:Text(f, 10, "muted", "RIGHT"); f.rank:SetPoint("RIGHT", f, "LEFT", LP_X[1] - 6, 0)
+        f.c = {}
+        for i = 1, 5 do
+            local t = Th:Text(f, 11, i == 5 and "muted" or "text", i == 1 and "LEFT" or "RIGHT")
+            if i == 1 then t:SetPoint("LEFT", LP_X[1], 0); t:SetWidth(260); t:SetWordWrap(false)
+            else t:SetPoint("RIGHT", f, "LEFT", LP_X[i] + 40, 0) end
+            f.c[i] = t
+        end
+        return f
+    end)
+    w:SetParent(parent)
+    local r = it.r
+    local me = r.name == (UnitName and UnitName("player"))
+    w.rank:SetText(it.rank .. ".")
+    w.c[1]:SetText(r.name .. (me and " |cff999999(you)|r" or "")); w.c[1]:SetTextColor(classColor(r.class))
+    w.c[2]:SetText(gold(r.value)); w.c[2]:SetTextColor(Th:Color("accentHi"))
+    w.c[3]:SetText(tostring(r.items)); w.c[4]:SetText(tostring(math.max(1, r.runs or 0)))
+    w.c[5]:SetText(r.last and ago(r.last) or "")
+    w:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(r.name)
+        GameTooltip:AddDoubleLine("Looted", gold(r.value), 0.8, 0.8, 0.8, 1, 1, 1)
+        GameTooltip:AddDoubleLine("Items", tostring(r.items), 0.8, 0.8, 0.8, 1, 1, 1)
+        GameTooltip:AddDoubleLine("Runs together", tostring(math.max(1, r.runs or 0)), 0.8, 0.8, 0.8, 1, 1, 1)
+        if r.first then GameTooltip:AddDoubleLine("First seen", ago(r.first), 0.8, 0.8, 0.8, 1, 1, 1) end
+        if r.best and #r.best > 0 then
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine("Best drops", Th:Color("accent"))
+            for _, b in ipairs(r.best) do
+                GameTooltip:AddDoubleLine((b.l or "?") .. ((b.n or 1) > 1 and (" x" .. b.n) or ""), gold(b.v), 1, 1, 1, 1, 1, 1)
+            end
+        end
+        GameTooltip:Show()
+    end)
+    w:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return w, 22
+end
+
 function B.itemrow(parent, it)
     local w = acquire("itemrow", function()
         local f = CreateFrame("Frame", nil, parent)
@@ -1666,7 +1750,7 @@ function B.searchbox(parent, it)
         f.box:SetScript("OnTextChanged", function(self, user)
             self.hint:SetShown((self:GetText() or "") == "")
             if user == false then return end
-            Hub.luckQuery = self:GetText() or ""
+            Hub[f.qkey or "luckQuery"] = self:GetText() or ""
             Hub:Render()
             if self.wasFocused ~= false then self:SetFocus() end
         end)
@@ -1679,10 +1763,12 @@ function B.searchbox(parent, it)
         return f
     end)
     w:SetParent(parent)
-    local q = Hub.luckQuery or ""
+    w.qkey = it.qkey or "luckQuery"
+    local q = Hub[w.qkey] or ""
     if (w.box:GetText() or "") ~= q then w.box:SetText(q) end
     w.box.hint:SetText(it.hint or "Search")
     w.box.hint:SetShown(q == "")
+    w.sort:SetShown(not it.noSort)
     w.sort.t:SetText(Hub.luckAsc and "MMR: lowest first" or "MMR: highest first")
     return w, 30
 end
