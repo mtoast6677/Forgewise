@@ -47,6 +47,34 @@ PNAME = {197: 'Tailoring', 171: 'Alchemy', 164: 'Blacksmithing', 333: 'Enchantin
 for _n, (_req, _prof) in SEEN.items():
     for _k, _v in PNAME.items():
         if _v == _prof: SEEN_NAMES.setdefault(_k, set()).add(_n)
+# recipes sold by vendors (Forgewise/RecipeVendorData.lua, from VMaNGOS): (skillLine, craft name) ->
+# { item, price, alliance vendor, horde vendor }
+import os, re, re as _re
+VENDOR = {}
+_RVD = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'Forgewise', 'RecipeVendorData.lua')
+_src = open(_RVD, encoding='utf-8').read()
+_npc = {int(a): re.split(r'\t|\\t', b)[0] for a, b in _re.findall(r'^N\[(\d+)\]="(.*)"$', _src, _re.M)}
+for _name, _row in _re.findall(r'^R\["(.+?)"\]="(.*)"$', _src, _re.M):
+    _f = re.split(r'\t|\\t', _row)
+    if len(_f) < 4: continue
+    _item, _sk = int(_f[0]), int(_f[1])
+    _al = _ho = None; _price = None
+    for _v in _f[3].split(';'):
+        _p = _v.split(':')
+        if len(_p) < 6: continue
+        _id, _sides, _pr = int(_p[0]), _p[1], int(_p[5])
+        if len(_p) > 6 and _p[6] == '1': continue        # limited stock: can't count on it
+        _price = _pr if _price is None else min(_price, _pr)
+        if 'A' in _sides and not _al: _al = _npc.get(_id)
+        if 'H' in _sides and not _ho: _ho = _npc.get(_id)
+    if _price is None: continue
+    if _name.startswith('Transmute') or _name in ('Mooncloth',): continue   # daily cooldowns
+    VENDOR[(_sk, _name)] = dict(item=_item, price=_price or 0, a=_al, h=_ho)
+
+# Earliest skill each recipe is used at in public WoW Forever leveling guides (December 2026).
+# Used only as a learn-level fact for recipes Forever's data has no learn level for.
+AVAILABLE_BY = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'available_by.json')))
+
 def recipes_for(skill):
     out, byname = {}, {}
     core, names = PDB['core'][str(skill)], PDB['names'][str(skill)]
@@ -57,7 +85,8 @@ def recipes_for(skill):
         nm = names.get(sp, {}).get('name')
         listed = (spi in PTR) or ('t' in PDB['sources'].get(sp, {}))
         taught = listed or (nm in SEEN_NAMES.get(skill, set()))
-        if not auto and not taught: continue   # trainers: Forever lists (Polestar Codex) + vanilla lists + seen in game
+        vend = (not auto and not taught) and VENDOR.get((skill, nm))
+        if not auto and not taught and not vend: continue   # trainers (Forever + vanilla lists + seen in game) or a recipe vendor
         reag = [(int(i), n) for i, n in r['reagents'].items()]
         if not reag: continue
         d = dif(r)
@@ -67,16 +96,27 @@ def recipes_for(skill):
         elif not borrowed and r.get('requiredSkill'): learn, est = r['requiredSkill'], False
         elif d[0] > 1: learn, est = d[0], False
         else:
-            learn = max(1, (d[1] - GAP[skill]) // 5 * 5)
+            # no Forever learn level: estimate it from the colours, erring late. Checked against
+            # every recipe whose real learn level is known, the later of "yellow minus the usual
+            # gap" and "yellow minus half the yellow-to-grey span" is rarely more than 5 early
+            # (e.g. Bolt of Runecloth: yellow 210, grey 215 -> 205, not 195).
+            a = max(1, (d[1] - GAP[skill]) // 5 * 5)
+            b = max(1, int(d[1] - (d[3] - d[1]) / 2) // 5 * 5)
+            learn = max(a, b)
             if r.get('requiredSkill'): learn = min(learn, r['requiredSkill'])
             est = True
         name = names.get(sp, {}).get('name')
         if not name: continue
+        # no Forever learn level: where public guides first use the recipe beats our estimate
+        # (guides start a recipe as soon as it's learnable and orange, so this is close to it)
+        ab = AVAILABLE_BY.get(PNAME[skill] + '|' + name)
+        if est and ab: learn = ab
         sv = SEEN.get(name)
         if sv and sv[1] == PNAME[skill] and sv[0] and not auto:
             learn, est = sv[0], False
         rec = dict(id=spi, name=name, req=learn, yellow=d[1], grey=d[3], known=auto, reag=reag,
-                   makes=r.get('craftedItemId') or 0, est=est, own=not borrowed, listed=listed or auto)
+                   makes=r.get('craftedItemId') or 0, est=est, own=not borrowed, listed=listed or auto,
+                   vendor=vend or None)
         # one recipe per name: prefer Forever's own data over a copied-from-vanilla twin
         prev = byname.get(name)
         # twins: the trainer-listed version wins (that is what trainers teach in game), then Forever's own data
@@ -108,7 +148,9 @@ def build(skill):
         memo[it] = c
         return c
     def recipe_cost(r, depth=0):
-        return sum(item_cost(i, depth) * n for i, n in r['reag'])
+        c = sum(item_cost(i, depth) * n for i, n in r['reag'])
+        if depth == 0 and r.get('vendor'): c += (r['vendor']['price'] or 0) / 20   # buying the recipe
+        return c
     def chance(r, s):
         if s < r['req'] or s >= r['grey']: return 0
         if s < r['yellow']: return 1.0
@@ -153,7 +195,8 @@ def build(skill):
             if changed: break
     out = []
     for st in steps:
-        out.append((st['frm'], st['to'], st['name'], int(math.ceil(st['crafts'])), 'K' if st['r']['known'] else 'T', st['r']))
+        src = 'K' if st['r']['known'] else ('V' if st['r'].get('vendor') else 'T')
+        out.append((st['frm'], st['to'], st['name'], int(math.ceil(st['crafts'])), src, st['r']))
     return out
 
 
@@ -164,7 +207,13 @@ for sk, name in PROFS.items():
     report[name] = [(f, t, n, c, src, r['req'], r['yellow'], r['grey'], r['est']) for f, t, n, c, src, r in route]
     lines.append('R["%s"] = {' % name)
     for f, t, n, c, src, r in route:
-        lines.append('    { %d, %d, %s, %d, "%s" },' % (f, t, lua_str(n), c, src))
+        if src == 'V':
+            v = r['vendor']
+            item = ITEMS.get(v['item'], {}).get('name') or ('Recipe: ' + n)
+            q = lambda x: lua_str(x) if x else 'nil'
+            lines.append('    { %d, %d, %s, %d, "V", %s, %s, %s },' % (f, t, lua_str(n), c, lua_str(item), q(v['a'] or v['h']), q(v['h'] or v['a'])))
+        else:
+            lines.append('    { %d, %d, %s, %d, "%s" },' % (f, t, lua_str(n), c, src))
     lines.append('}')
     print(name, len(route), 'steps; ends at', route[-1][1] if route else None)
 open('/home/claude/routes/routes_forever.lua', 'w').write('\n'.join(lines) + '\n')

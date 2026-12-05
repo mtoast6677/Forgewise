@@ -5,8 +5,10 @@
 --   * which recipes trainers teach: Forever trainer lists (Polestar Codex, from the
 --     Forever TrinityCore world DB) plus the 1.12 lists (VMaNGOS, GPL-2.0-or-later)
 --   * learn levels: Forever's own where it has them, else read off Forever trainers,
---     else estimated from the recipe's yellow level
--- Only recipes known from the start or taught by trainers; at each skill level
+--     else where public Forever leveling guides first use the recipe, else estimated
+--     from its colours (erring late, so a route never sends you to a recipe too early)
+--   * recipe vendors (VMaNGOS): regular stock only (no limited stock, no daily cooldowns)
+-- Recipes known from the start, taught by trainers or sold by vendors; at each skill level
 -- the recipe with the lowest cost per
 -- expected skill point (orange = always a point, yellow falls off toward grey),
 -- costed at vendor prices where a reagent is sold, otherwise an estimate.
@@ -14,8 +16,8 @@
 -- (blue, "Addon pick") stays alongside them (purple). Past a route's last step,
 -- the price-based pick takes over.
 --
--- Step: { from, to, recipe, crafts, src }
---   src: "K" known at start, "T" trainer
+-- Step: { from, to, recipe, crafts, src, item, vendor (Alliance), vendor (Horde) }
+--   src: "K" known at start, "T" trainer, "V" vendor recipe
 local _, ns = ...
 local G = {}
 ns.Guides = G
@@ -32,7 +34,8 @@ R["Tailoring"] = {
     { 46, 75, "Linen Belt", 47, "T" },
     { 75, 79, "Reinforced Linen Cape", 8, "T" },
     { 79, 103, "Woolen Cape", 38, "T" },
-    { 103, 124, "Double-stitched Woolen Shoulders", 25, "T" },
+    { 103, 110, "Stylish Red Shirt", 7, "T" },
+    { 110, 124, "Double-stitched Woolen Shoulders", 18, "T" },
     { 124, 141, "Gloves of Meditation", 24, "T" },
     { 141, 147, "Bolt of Mageweave", 7, "T" },
     { 147, 152, "Red Swashbuckler's Shirt", 6, "T" },
@@ -41,14 +44,14 @@ R["Tailoring"] = {
     { 172, 180, "Crimson Silk Pantaloons", 8, "T" },
     { 180, 189, "Orange Mageweave Shirt", 10, "T" },
     { 189, 192, "Black Mageweave Leggings", 4, "T" },
-    { 192, 195, "Black Mageweave Gloves", 3, "T" },
-    { 195, 214, "Bolt of Runecloth", 22, "T" },
+    { 192, 205, "Black Mageweave Gloves", 15, "T" },
+    { 205, 214, "Bolt of Runecloth", 12, "T" },
     { 214, 227, "Runecloth Belt", 14, "T" },
     { 227, 238, "Frostweave Gloves", 13, "T" },
     { 238, 253, "Brightcloth Cloak", 17, "T" },
     { 253, 272, "Runecloth Headband", 20, "T" },
-    { 272, 297, "Wizardweave Turban", 42, "T" },
-    { 297, 300, "Felcloth Shoulders", 8, "T" },
+    { 272, 290, "Wizardweave Turban", 24, "T" },
+    { 290, 300, "Mantle of the Timbermaw", 10, "V", "Pattern: Mantle of the Timbermaw", "Meilosh", "Meilosh" },
 }
 R["Alchemy"] = {
     { 1, 13, "Elixir of Minor Force", 13, "K" },
@@ -59,9 +62,9 @@ R["Alchemy"] = {
     { 130, 165, "Fire Oil", 47, "T" },
     { 165, 194, "Elixir of Fire Power", 51, "T" },
     { 194, 195, "Elixir of Lesser Fortitude", 1, "T" },
-    { 195, 230, "Elixir of Defense", 39, "T" },
-    { 230, 240, "Draught of Detect Undead", 10, "T" },
-    { 240, 258, "Stonescale Oil", 25, "T" },
+    { 195, 240, "Elixir of Defense", 59, "T" },
+    { 240, 245, "Draught of Detect Undead", 5, "T" },
+    { 245, 258, "Stonescale Oil", 20, "T" },
     { 258, 263, "Draught of Detect Undead", 9, "T" },
     { 263, 276, "Elixir of Greater Agility", 21, "T" },
     { 276, 285, "Elixir of the Sages", 9, "T" },
@@ -70,17 +73,24 @@ R["Alchemy"] = {
 R["Blacksmithing"] = {
     { 1, 35, "Rough Sharpening Stone", 42, "K" },
     { 35, 74, "Rough Grinding Stone", 61, "T" },
-    { 74, 80, "Coarse Grinding Stone", 14, "T" },
-    { 80, 111, "Heavy Weightstone", 39, "T" },
-    { 111, 127, "Iron Buckle", 17, "T" },
+    { 74, 79, "Coarse Grinding Stone", 11, "T" },
+    { 79, 90, "Copper Chain Belt", 18, "T" },
+    { 90, 111, "Heavy Weightstone", 29, "T" },
+    { 111, 120, "Rough Bronze Leggings", 9, "T" },
+    { 120, 127, "Patterned Bronze Bracers", 8, "T" },
     { 127, 138, "Patterned Bronze Bracers", 15, "T" },
     { 138, 144, "Silvered Bronze Boots", 8, "T" },
-    { 144, 155, "Silvered Bronze Gauntlets", 17, "T" },
-    { 155, 183, "Solid Sharpening Stone", 35, "T" },
-    { 183, 198, "Golden Scale Bracers", 20, "T" },
-    { 198, 210, "Steel Plate Helm", 12, "T" },
-    { 210, 234, "Dense Sharpening Stone", 27, "T" },
-    { 234, 255, "Arcanite Skeleton Key", 23, "T" },
+    { 144, 158, "Silvered Bronze Gauntlets", 23, "T" },
+    { 158, 170, "Green Iron Bracers", 13, "T" },
+    { 170, 183, "Solid Sharpening Stone", 20, "T" },
+    { 183, 185, "Truesilver Skeleton Key", 4, "T" },
+    { 185, 190, "Steel Breastplate", 5, "T" },
+    { 190, 200, "Golden Scale Bracers", 17, "T" },
+    { 200, 225, "Steel Plate Helm", 37, "T" },
+    { 225, 234, "Dense Sharpening Stone", 12, "T" },
+    { 234, 246, "Thorium Belt", 12, "T" },
+    { 246, 250, "Thorium Bracers", 4, "T" },
+    { 250, 255, "Arcanite Skeleton Key", 7, "T" },
     { 255, 261, "Thorium Bracers", 10, "T" },
     { 261, 275, "Thorium Boots", 14, "T" },
     { 275, 300, "Thorium Leggings", 26, "T" },
@@ -89,8 +99,8 @@ R["Enchanting"] = {
     { 1, 11, "Dust to Motes", 10, "K" },
     { 11, 81, "Enchant Bracer - Minor Deflect", 70, "K" },
     { 81, 110, "Enchant Chest - Minor Absorption", 37, "T" },
-    { 110, 130, "Enchant 2H Weapon - Minor Impact", 20, "T" },
-    { 130, 150, "Enchant Bracer - Lesser Stamina", 20, "T" },
+    { 110, 135, "Enchant 2H Weapon - Minor Impact", 26, "T" },
+    { 135, 150, "Enchant Bracer - Lesser Stamina", 15, "T" },
     { 150, 160, "Enchant Bracer - Lesser Intellect", 10, "T" },
     { 160, 181, "Enchant Boots - Lesser Agility", 21, "T" },
     { 181, 186, "Enchant Bracer - Spirit", 5, "T" },
@@ -113,12 +123,14 @@ R["Engineering"] = {
     { 111, 115, "Practice Lock", 4, "T" },
     { 115, 140, "Heavy Blasting Powder", 37, "T" },
     { 140, 159, "Aquadynamic Fish Attractor", 22, "T" },
-    { 159, 165, "Bronze Framework", 9, "T" },
-    { 165, 181, "Solid Blasting Powder", 17, "T" },
-    { 181, 200, "Gyromatic Micro-Adjustor", 32, "T" },
+    { 159, 169, "Bronze Framework", 17, "T" },
+    { 169, 175, "Solid Dynamite", 6, "T" },
+    { 175, 189, "Solid Blasting Powder", 23, "T" },
+    { 189, 194, "Iron Grenade", 9, "T" },
+    { 194, 200, "Gyromatic Micro-Adjustor", 14, "T" },
     { 200, 235, "Hi-Impact Mithril Slugs", 49, "T" },
-    { 235, 240, "Mithril Gyro-Shot", 5, "T" },
-    { 240, 258, "Dense Blasting Powder", 25, "T" },
+    { 235, 250, "Mithril Gyro-Shot", 16, "T" },
+    { 250, 258, "Dense Blasting Powder", 15, "T" },
     { 258, 264, "Mithril Gyro-Shot", 10, "T" },
     { 264, 285, "Thorium Widget", 22, "T" },
     { 285, 300, "Thorium Shells", 15, "T" },
@@ -134,25 +146,30 @@ R["Leatherworking"] = {
     { 122, 125, "Hillman's Shoulders", 3, "T" },
     { 125, 142, "Cured Heavy Hide", 21, "T" },
     { 142, 152, "Heavy Armor Kit", 12, "T" },
-    { 152, 155, "Green Leather Belt", 3, "T" },
-    { 155, 175, "Cured Thick Hide", 20, "T" },
-    { 175, 194, "Guardian Gloves", 22, "T" },
-    { 194, 197, "Thick Armor Kit", 4, "T" },
-    { 197, 205, "Nightscape Headband", 9, "T" },
-    { 205, 231, "Cured Rugged Hide", 29, "T" },
-    { 231, 240, "Rugged Armor Kit", 20, "T" },
+    { 152, 160, "Green Leather Belt", 9, "T" },
+    { 160, 165, "Barbaric Shoulders", 5, "T" },
+    { 165, 170, "Green Leather Bracers", 5, "T" },
+    { 170, 178, "Thick Leather", 9, "T" },
+    { 178, 183, "Green Leather Bracers", 7, "T" },
+    { 183, 190, "Barbaric Harness", 8, "T" },
+    { 190, 195, "Guardian Gloves", 8, "T" },
+    { 195, 213, "Nightscape Headband", 26, "T" },
+    { 213, 220, "Thick Leather Ammo Pouch", 7, "T" },
+    { 220, 231, "Cured Rugged Hide", 14, "T" },
+    { 231, 237, "Rugged Armor Kit", 11, "T" },
+    { 237, 240, "Wicked Leather Gauntlets", 3, "V", "Pattern: Wicked Leather Gauntlets", "Leonard Porter", "Leonard Porter" },
     { 240, 266, "Wicked Leather Bracers", 27, "T" },
     { 266, 281, "Wicked Leather Headband", 16, "T" },
     { 281, 300, "Wicked Leather Belt", 20, "T" },
 }
 R["Cooking"] = {
-    { 1, 10, "Roasted Boar Meat", 9, "K" },
-    { 10, 78, "Kaldorei Spider Kabob", 88, "T" },
-    { 78, 99, "Coyote Steak", 23, "T" },
-    { 99, 134, "Crab Cake", 42, "T" },
-    { 134, 143, "Dry Pork Ribs", 17, "T" },
-    { 143, 194, "Goblin Deviled Clams", 73, "T" },
-    { 194, 225, "Soothing Turtle Bisque", 33, "T" },
+    { 1, 68, "Brilliant Smallfish", 78, "V", "Recipe: Brilliant Smallfish", "Tharynn Bouden", "Sewa Mistrunner" },
+    { 68, 76, "Kaldorei Spider Kabob", 18, "T" },
+    { 76, 104, "Longjaw Mud Snapper", 31, "V", "Recipe: Longjaw Mud Snapper", "Tharynn Bouden", "Naal Mistrunner" },
+    { 104, 132, "Crab Cake", 33, "T" },
+    { 132, 156, "Bristle Whisker Catfish", 29, "V", "Recipe: Bristle Whisker Catfish", "Lindea Rabonne", "Derak Nightfall" },
+    { 156, 175, "Goblin Deviled Clams", 21, "T" },
+    { 175, 225, "Mithril Headed Trout", 52, "V", "Recipe: Mithril Head Trout", "Lindea Rabonne", "Kelsey Yance" },
     { 225, 289, "Spotted Yellowtail", 76, "T" },
     { 289, 300, "Poached Sunscale Salmon", 13, "T" },
 }
@@ -164,8 +181,9 @@ R["First Aid"] = {
     { 126, 162, "Healing Potion", 53, "T" },
     { 162, 188, "Silk Bandage", 35, "T" },
     { 188, 210, "Heavy Silk Bandage", 25, "T" },
-    { 210, 245, "Mageweave Bandage", 42, "T" },
-    { 245, 290, "Runecloth Bandage", 57, "T" },
+    { 210, 252, "Mageweave Bandage", 56, "T" },
+    { 252, 260, "Heavy Mageweave Bandage", 11, "T" },
+    { 260, 290, "Runecloth Bandage", 42, "T" },
     { 290, 300, "Heavy Runecloth Bandage", 11, "T" },
 }
 
