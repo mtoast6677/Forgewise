@@ -189,6 +189,7 @@ local function buildToast()
 end
 
 local queue, showing = {}, false
+local gen = 0   -- bumps on Interrupt, so an old popup's timer can't close the new one
 
 function S:Show(kind, tier, name, detail)
     if not ns.settings.streakPopups then return end
@@ -207,6 +208,7 @@ function S:Next()
     local item = table.remove(queue, 1)
     if not item then showing = false; return end
     showing = true
+    local myGen = gen
     local t = buildToast()
     local c = item.color or COLORS[item.kind]
     t:SetBackdropBorderColor(c[1], c[2], c[3], 0.9)
@@ -235,6 +237,7 @@ function S:Next()
     S:Celebrate(t, item)
     local hold = 3.5 + item.tier * 0.5
     C_Timer.After(hold, function()
+        if myGen ~= gen then return end
         if t:IsShown() and not t.outro:IsPlaying() then
             if ns.Theme:Reduced() then
                 if t.rays then t.rays:Stop(0.1); t.rays = nil end
@@ -242,6 +245,20 @@ function S:Next()
             else t.outro:Play() end
         end
     end)
+end
+
+-- Drop everything: queued popups and the one on screen, at once (drop simulator spam).
+function S:Interrupt()
+    wipe(queue)
+    gen = gen + 1
+    showing = false
+    if not toast then return end
+    toast.intro:Stop(); toast.pop:Stop(); toast.outro:Stop()
+    if toast.rays then if toast.rays.Kill then toast.rays:Kill() else toast.rays:Stop(0.01) end; toast.rays = nil end
+    toast:Hide(); toast:SetAlpha(1); toast:SetScale(1)
+    if toast.iconFrame then toast.iconFrame:SetScale(1) end
+    toast:ClearAllPoints(); toast:SetPoint("TOP", UIParent, "TOP", 0, -150)   -- undo a half-done shake
+    ns:HideGlow(toast)
 end
 
 -- The show around the popup: screen-edge glow, sparks, rays, punch or shake.

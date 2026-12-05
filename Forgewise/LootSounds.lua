@@ -74,16 +74,23 @@ local function enabled(tier)
 end
 
 -- Play a choice by key. Returns "addon" | "own" | "wow" | "missing" (your file wasn't found).
+local handles = {}   -- sounds playing now, so the drop simulator can cut them off
+local function keep(h) if h then handles[#handles + 1] = h; if #handles > 8 then table.remove(handles, 1) end end end
 local function playKey(key)
     local c = BYKEY[key]
     if not c then return nil end
     if c.kit then
-        pcall(PlaySound, (SOUNDKIT and SOUNDKIT[c.kit[1]]) or c.kit[2], "Master")
+        local ok, _, h = pcall(PlaySound, (SOUNDKIT and SOUNDKIT[c.kit[1]]) or c.kit[2], "Master")
+        if ok then keep(h) end
         return "wow"
     end
-    local ok, willPlay = pcall(PlaySoundFile, DIR .. (c.file or c.own), "Master")
-    if ok and willPlay then return c.own and "own" or "addon" end
+    local ok, willPlay, h = pcall(PlaySoundFile, DIR .. (c.file or c.own), "Master")
+    if ok and willPlay then keep(h); return c.own and "own" or "addon" end
     return "missing"
+end
+function LS:StopSounds()
+    for _, h in ipairs(handles) do if StopSound then pcall(StopSound, h, 150) end end
+    wipe(handles)
 end
 LS.PlayKey = playKey
 
@@ -385,7 +392,21 @@ LS.SIM_ITEMS = {
     rare = "|cff0070dd|Hitem:1482::::::::60:::::::|h[Shadowfang]|h|r",
     epic = "|cffa335ee|Hitem:7960::::::::60:::::::|h[Truesilver Champion]|h|r",
 }
+-- Clicking again restarts the show: whatever is playing or queued is dropped first.
+function LS:StopShow()
+    if ns.Streaks and ns.Streaks.Interrupt then ns.Streaks:Interrupt() end
+    if jp and jp:IsShown() then
+        run = run + 1
+        if jp.rays then if jp.rays.Kill then jp.rays:Kill() else jp.rays:Stop(0.01) end; jp.rays = nil end
+        jp:Hide(); jp:SetAlpha(1)
+        if jp.iconFrame then jp.iconFrame:SetScale(1) end
+    end
+    if ns.FX then ns.FX:ClearAll() end
+    LS:StopSounds()
+end
+
 function LS:Simulate(tier)
+    LS:StopShow()
     if tier == "tier1" or tier == "jackpot" then return LS:TestJackpot() end
     tier = (tier == "rare") and "rare" or "epic"
     if ns.settings.dropSounds ~= false then LS:Play(tier) end

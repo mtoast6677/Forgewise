@@ -316,6 +316,8 @@ function FX:Rays(anchor, color, size, alpha, spinSpeed)
         L.glow:SetAlpha(h.a * 0.9 * pulse); L.rays:SetAlpha(h.a * pulse); L.rays2:SetAlpha(h.a * 0.45)
     end)
     function h:Stop(fade) self.fade = fade; self.alive = false end
+    function h:Kill() self.alive = false; if L.h == self then L:SetScript("OnUpdate", nil); L:Hide() end end
+    L.h = h
     return h
 end
 
