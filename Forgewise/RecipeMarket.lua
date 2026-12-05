@@ -120,12 +120,18 @@ end)
 ---------------------------------------------------------------------------
 -- Live AH browsing
 ---------------------------------------------------------------------------
+-- each browse update hands back the whole list: only look at listings not seen yet
+local browsed = {}
 local function indexBrowse(results)
     for _, b in ipairs(results or {}) do
         local id = b.itemKey and b.itemKey.itemID
-        if id then ns:IndexRecipeItem(id, b.minPrice) end
+        if id and browsed[id] ~= b.minPrice then
+            browsed[id] = b.minPrice or false
+            ns:IndexRecipeItem(id, b.minPrice)
+        end
     end
 end
+ns:On("AUCTION_HOUSE_CLOSED", function() wipe(browsed) end)
 ns:On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function()
     if C_AuctionHouse and C_AuctionHouse.GetBrowseResults then indexBrowse(C_AuctionHouse.GetBrowseResults()) end
 end)

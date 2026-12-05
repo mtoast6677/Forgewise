@@ -29,6 +29,7 @@ res = L.execute(r"""return function(ns)
   btn:GetScript("OnClick")(btn)
   C.btns[1]:GetScript("OnClick")(C.btns[1])
   check("clears the session only", next(R:Scope("dungeon")) == nil and (R:Scope("character")[me] or {}).n == 3)
+  check("meter switches to the Session view so the clear shows", ns.settings.luckScope == "dungeon")
   check("same session label after reset", R:SessionLabel() == before)
   -- settings page buttons
   ns.Hub:Open("luckset")

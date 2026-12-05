@@ -221,6 +221,9 @@ local function evalBrowse(r)
     }
 end
 
+-- Browse results arrive in pages and each update hands back the whole list, so remember
+-- what each listing was worth for the rest of the scan instead of working it out again.
+local evalMemo, NOEVAL = {}, {}
 function DE:Rebuild(list)
     local seen, out = {}, {}
     for _, r in ipairs(list or {}) do
@@ -228,12 +231,25 @@ function DE:Rebuild(list)
         local k = id and (id .. ":" .. (r.itemKey.itemLevel or 0)) or nil
         if k and not seen[k] then
             seen[k] = true
-            local e = evalBrowse(r)
-            if e and e.profit >= (ns.settings.deMinProfit or 0) then table.insert(out, e) end
+            local mk = k .. ":" .. (r.minPrice or 0)
+            local e = evalMemo[mk]
+            if e == nil then e = evalBrowse(r) or NOEVAL; evalMemo[mk] = e end
+            if e ~= NOEVAL and e.profit >= (ns.settings.deMinProfit or 0) then table.insert(out, e) end
         end
     end
     self.results = out
-    if self.panel and self.panel:IsShown() then self.panel:Render() end
+    self:RenderSoon()
+end
+
+-- redraw at most ~4 times a second while pages stream in
+function DE:RenderSoon()
+    if not (self.panel and self.panel:IsShown()) then return end
+    if self.renderQueued then return end
+    self.renderQueued = true
+    C_Timer.After(0.25, function()
+        self.renderQueued = false
+        if self.panel and self.panel:IsShown() then self.panel:Render() end
+    end)
 end
 
 function DE:Scan()
@@ -250,6 +266,7 @@ function DE:Scan()
     }
     self.scanning = true
     self.scanStarted = GetTime()
+    wipe(evalMemo)
     local ok, err = pcall(C_AuctionHouse.SendBrowseQuery, query)
     if not ok then self.scanning = false; ns:Print("AH scan failed:", tostring(err)) end
     if self.panel then self.panel:Render() end
@@ -268,7 +285,7 @@ local function onBrowse()
         DE.scanning = false
         DE.lastScan = time()
     end
-    if DE.panel then DE.panel:Render() end
+    DE:RenderSoon()
 end
 ns:On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", onBrowse)
 ns:On("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", onBrowse)

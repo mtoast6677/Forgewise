@@ -24,6 +24,8 @@ local function professionInfo()
     return info
 end
 
+local scanSig -- in memory only: last scan's fingerprint per profession
+
 function ns:ScanTradeSkill()
     if not TSUI or not TSUI.GetAllRecipeIDs then return end
     if TSUI.IsTradeSkillReady and not TSUI.IsTradeSkillReady() then return end
@@ -88,6 +90,16 @@ function ns:ScanTradeSkill()
     end
 
     prof.count = count
+    -- did anything the picks use change? (skill, which recipes are learned, their colours)
+    local sig = {}
+    sig[1] = prof.skill
+    for id, r in pairs(prof.recipes) do
+        if r.learned then sig[#sig + 1] = id .. (r.difficulty or "") end
+    end
+    table.sort(sig, function(a, b) return tostring(a) < tostring(b) end)
+    local s = table.concat(sig, ",")
+    scanSig = scanSig or {}
+    if s ~= scanSig[key] then scanSig[key] = s; ns.scanVersion = (ns.scanVersion or 0) + 1 end
     ns.currentProf = key
     if ns.UI and ns.UI:IsShown() then ns.UI:Refresh() end
     if ns.Highlight then ns.Highlight:Update() end

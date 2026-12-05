@@ -301,7 +301,11 @@ function M:AskReset()
     M:Confirm(("Clear this session's luck and loot (|cffffffff%s|r)?\nCharacter and all-character totals are kept. Clear those in Settings > Roll luck."):format(label), {
         { "Clear session", function()
             wipeScope("dungeon")
-            ns:Print(("Cleared this session's luck and loot (%s)."):format(label))
+            -- show what was cleared: the Character / All chars views add up every session
+            local switched = not simple() and (ns.settings.luckScope or "dungeon") ~= "dungeon"
+            if switched then ns.settings.luckScope = "dungeon" end
+            ns:Print(("Cleared this session's luck and loot (%s).%s"):format(label,
+                switched and " Showing Session now; Character and All chars keep their totals (clear them in Settings > Roll luck)." or ""))
             M:Render()
         end },
         { "Cancel" },

@@ -1298,7 +1298,7 @@ function S:Finish()
     local perChar = {}
     for _, p in ipairs(PAGES) do for _, o in ipairs(p.options or {}) do if o.perChar then perChar[o.key] = true end end end
     for k, v in pairs(draft) do
-        if perChar[k] then ns.char[k] = v else ns.settings[k] = v end
+        if perChar[k] then ns.char[k] = v else ns.settings[k] = v end; ns.settingsVersion = (ns.settingsVersion or 0) + 1
     end
     if draftSpecs then
         local picked = {}

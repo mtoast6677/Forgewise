@@ -30,7 +30,7 @@ local function getOpt(o)
 end
 
 local function setOpt(o, on)
-    if o.perChar then ns.char[o.key] = on else ns.settings[o.key] = on end
+    if o.perChar then ns.char[o.key] = on else ns.settings[o.key] = on end; ns.settingsVersion = (ns.settingsVersion or 0) + 1
 end
 
 -- parent chain from the setup pages: an option is greyed out when a parent is off
@@ -650,7 +650,7 @@ function B.check(parent, it)
     -- hub-only options default to their own default when unset
     if o.default == false then
         w.getter = function() return ns.settings[o.key] == true end
-        w.setter = function(on) ns.settings[o.key] = on end
+        w.setter = function(on) ns.settings[o.key] = on; ns.settingsVersion = (ns.settingsVersion or 0) + 1 end
     else
         w.getter = function() return getOpt(o) end
         w.setter = function(on) setOpt(o, on) end
@@ -698,7 +698,7 @@ function B.choice(parent, it)
         if on then curDesc = opt[3] end
         b.tip = opt[3]
         b:SetScript("OnClick", function()
-            ns.settings[it.key] = opt[1]
+            ns.settings[it.key] = opt[1]; ns.settingsVersion = (ns.settingsVersion or 0) + 1
             if it.theme then Th:Refresh() end
             Hub:Applied(it.key)
             Hub:Render()
@@ -741,7 +741,7 @@ function B.step(parent, it)
     local function nudge(d)
         local v = cur() + d * it.step
         v = math.max(it.min, math.min(it.max, math.floor(v / it.step + 0.5) * it.step))
-        ns.settings[it.key] = v
+        ns.settings[it.key] = v; ns.settingsVersion = (ns.settingsVersion or 0) + 1
         if it.theme then Th:Refresh() end
         Hub:Applied(it.key)
         show()

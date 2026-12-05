@@ -1,7 +1,7 @@
 -- Forgewise: core (namespace, events, saved variables, helpers)
 local ADDON, ns = ...
 ns.name = ADDON
-ns.version = "1.0.43"
+ns.version = "1.0.44"
 ns.PATH = "Interface\\AddOns\\" .. ADDON .. "\\"   -- works whatever the folder is called
 ns.ICON = ns.PATH .. "Media\\Icon"   -- 64x64, round, for small spots (minimap, addon list)
 ns.LOGO = ns.PATH .. "Media\\Logo"   -- 256x256 ringed logo
@@ -412,6 +412,7 @@ function ns:ItemInfo(itemID)
     local name, link, quality, ilvl, reqLevel, _, _, _, equipLoc, icon, sellPrice, classID, subClassID, bindType =
         C_Item.GetItemInfo(itemID)
     if not name then
+        ns.itemWaiting[itemID] = true
         C_Item.RequestLoadItemDataByID(itemID)
         return nil
     end
@@ -425,10 +426,20 @@ function ns:ItemInfo(itemID)
 end
 
 -- Item data arrives async; refresh the UI once things settle.
-ns:On("GET_ITEM_INFO_RECEIVED", function()
+-- Only items Forgewise asked for count: other addons (and the AH) can fire this tens of
+-- thousands of times a session.
+ns.itemWaiting = {}
+ns.itemVersion = 0
+local arrivedFns = {}
+function ns:OnItemArrived(fn) arrivedFns[#arrivedFns + 1] = fn end
+ns:On("GET_ITEM_INFO_RECEIVED", function(itemID)
+    if not (itemID and ns.itemWaiting[itemID]) then return end
+    ns.itemWaiting[itemID] = nil
+    ns.itemVersion = ns.itemVersion + 1
     ns:Debounce("iteminfo", 1.0, function()
         if ns.UI and ns.UI:IsShown() then ns.UI:Refresh() end
     end)
+    for i = 1, #arrivedFns do arrivedFns[i](itemID) end
 end)
 
 ---------------------------------------------------------------------------

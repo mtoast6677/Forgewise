@@ -577,9 +577,23 @@ function H:Update(force)
     return ns:Timed("picks", H.UpdateNow, H, force)
 end
 
+-- What the picks depend on; when none of it changed, the last picks still stand.
+local function inputsKey()
+    local prof = ns.currentProf
+    local p = prof and ns.char and ns.char.professions[prof]
+    return table.concat({ tostring(prof), p and p.skill or 0, p and p.count or 0, ns.scanVersion or 0, ns.priceVersion or 0,
+        ns.gearVersion or 0, ns.itemVersion or 0, ns.settingsVersion or 0 }, "|")
+end
+
 function H:UpdateNow(force)
     hookList()
-    self:Compute()
+    local key = inputsKey()
+    local now = GetTime and GetTime() or 0
+    -- settings changes don't all bump a version, so recompute at least every 20s anyway
+    if force or key ~= self.lastKey or now - (self.lastComputeAt or 0) > 20 then
+        self:Compute()
+        self.lastKey, self.lastComputeAt = key, now
+    end
     self:UpdateFresh()
     local sig = signature()
     if not force and sig == self.lastSig then return end -- nothing changed: no redraw, no flicker
@@ -632,8 +646,8 @@ ns:On("BAG_UPDATE_DELAYED", queueSlow) -- looting while the window is open
 ns:On("PLAYER_REGEN_ENABLED", function()
     if H.pendingAfterCombat then H.pendingAfterCombat = false; queue() end
 end)
-ns:On("PLAYER_EQUIPMENT_CHANGED", queue)
-ns:On("GET_ITEM_INFO_RECEIVED", function() ns:Debounce("highlightItems", 4, function() H:Update() end) end)
+ns:On("PLAYER_EQUIPMENT_CHANGED", function() ns.gearVersion = (ns.gearVersion or 0) + 1; queue() end)
+ns:OnItemArrived(function() ns:Debounce("highlightItems", 4, function() H:Update() end) end)
 ns:On("TRADE_SKILL_SHOW", function() H.lastSig = nil end)
 ns:WhenReady(function()
     local a = Auctionator and Auctionator.API and Auctionator.API.v1

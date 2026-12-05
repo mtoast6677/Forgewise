@@ -16,6 +16,7 @@ local memo = {}
 local NONE = {}
 function ns:ResetPriceCache()
     wipe(memo)
+    ns.priceVersion = (ns.priceVersion or 0) + 1
     if ns.Disenchant and ns.Disenchant.ClearCache then ns.Disenchant:ClearCache() end
 end
 
