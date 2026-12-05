@@ -220,6 +220,26 @@ local report = textButton(M, "announce", 58)
 report:SetPoint("RIGHT", resetBtn, "LEFT", -2, 0)
 
 -- announce menu: where to post (group / guild / say / just me); the pick is remembered
+-- What goes in an announcement. Only loot value by default; the rest is opt-in from the
+-- announce menu ("Include").
+M.ANNOUNCE_PARTS = {
+    { key = "value",   label = "Loot value",        default = true },
+    { key = "luck",    label = "Luck % and rating" },
+    { key = "vsgroup", label = "Points vs group" },
+    { key = "rolls",   label = "Average roll" },
+    { key = "wins",    label = "Contested wins" },
+}
+function M:AnnouncePart(key)
+    local t = ns.settings and ns.settings.announceParts
+    if type(t) == "table" and t[key] ~= nil then return t[key] end
+    for _, p in ipairs(M.ANNOUNCE_PARTS) do if p.key == key then return p.default or false end end
+    return false
+end
+function M:SetAnnouncePart(key, on)
+    if type(ns.settings.announceParts) ~= "table" then ns.settings.announceParts = {} end
+    ns.settings.announceParts[key] = on and true or false
+end
+
 local ANNOUNCE = {
     { key = "group", label = "Party / raid" },
     { key = "guild", label = "Guild" },
@@ -247,8 +267,32 @@ for i, o in ipairs(ANNOUNCE) do
     end)
     amenu.items[i] = it
 end
-amenu:SetHeight(#ANNOUNCE * 20 + 4)
-amenu:SetScript("OnShow", function(self) self:RegisterEvent("GLOBAL_MOUSE_DOWN") end)
+local y = -2 - #ANNOUNCE * 20 - 4
+local inc = txt(amenu, 10, "LEFT"); inc:SetPoint("TOPLEFT", 10, y); inc:SetText("Include")
+inc:SetTextColor(Th:Color("dim"))
+y = y - 16
+amenu.checks = {}
+for _, o in ipairs(M.ANNOUNCE_PARTS) do
+    local it = CreateFrame("Button", nil, amenu)
+    it:SetHeight(18)
+    it:SetPoint("TOPLEFT", 4, y); it:SetPoint("TOPRIGHT", -4, y)
+    it.box = txt(it, 11, "LEFT"); it.box:SetPoint("LEFT", 6, 0); it.box:SetWidth(14)
+    it.t = txt(it, 11, "LEFT"); it.t:SetPoint("LEFT", 22, 0); it.t:SetText(o.label)
+    it.key = o.key
+    function it:Sync()
+        local on = M:AnnouncePart(self.key)
+        self.box:SetText(on and "|cff59ff73x|r" or "|cff666666-|r")
+        self.t:SetTextColor(Th:Color(on and "text" or "muted"))
+    end
+    it:SetScript("OnClick", function(self) M:SetAnnouncePart(self.key, not M:AnnouncePart(self.key)); self:Sync() end)
+    amenu.checks[#amenu.checks + 1] = it
+    y = y - 18
+end
+amenu:SetHeight(-y + 4)
+amenu:SetScript("OnShow", function(self)
+    self:RegisterEvent("GLOBAL_MOUSE_DOWN")
+    for _, c in ipairs(self.checks or {}) do c:Sync() end
+end)
 amenu:SetScript("OnHide", function(self) self:UnregisterEvent("GLOBAL_MOUSE_DOWN") end)
 M:HookScript("OnHide", function() amenu:Hide() end)
 local function openAnnounce(btn)
@@ -264,7 +308,7 @@ report:SetScript("OnClick", function(self) openAnnounce(self) end)
 local function announceTip(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText("Announce luck")
-    GameTooltip:AddLine("Post the luck shown here to party/raid, guild or say.", 1, 1, 1, true)
+    GameTooltip:AddLine("Post each player's loot value to party/raid, guild or say. Tick more under \"Include\" (luck %, points vs group, average roll, contested wins).", 1, 1, 1, true)
     GameTooltip:Show()
 end
 report:HookScript("OnEnter", announceTip)
@@ -1117,59 +1161,69 @@ M.AnnounceChannel = announceChannel
 -- The lines the meter would announce right now (simple meter: you vs group; detailed: roll luck, unluckiest first).
 function M:AnnounceLines()
     local lines = {}
-    if simple() then
-        local group = R:GroupNames()
-        local rows = R:Rows("dungeon", "vsgroup", R:GroupOrSelf())
-        local rated, sum = {}, 0
-        for _, r in ipairs(rows) do if not r.empty then rated[#rated + 1] = r; if r.overallP then sum = sum + r.overallP end end end
-        if #rated == 0 then return lines end
-        local nP = 0
-        for _, r in ipairs(rated) do if r.overallP then nP = nP + 1 end end
-        local avg = nP > 0 and sum / nP or 0.5
-        local function one(r)
-            if not r.overallP then
-                local lv = (ns.settings.luckLootValue ~= false and (r.lootValue or 0) > 0) and (", looted " .. ns:Money(r.lootValue, true)) or ""
-                return ("%s: %d roll%s so far, too few to rate%s"):format(r.name, r.n, r.n == 1 and "" or "s", lv)
-            end
-            local pts = math.floor((r.overallP - avg) * 100 + 0.5)
-            local vs = group and nP > 1 and (", %s%d vs group"):format(pts >= 0 and "+" or "-", math.abs(pts)) or ""
-            local lv = (ns.settings.luckLootValue ~= false and (r.lootValue or 0) > 0) and (", looted " .. ns:Money(r.lootValue, true)) or ""
-            return ("%s: %s luck, %s (avg roll %.1f over %d%s)%s"):format(r.name, pct(r.overallP), (R:Label(r.overallP)) or "", r.avg100 or 0, r.n, vs, lv)
-        end
-        if not group then
-            local r = rated[1]
-            lines[1] = ("My luck (%s): %s"):format(R:SessionLabel(), one(r):gsub("^[^:]+: ", ""))
-            return lines
-        end
-        lines[1] = ("Group luck (%s), luckiest first:"):format(R:SessionLabel())
-        table.sort(rated, function(x, y) return (x.overallP or -1) > (y.overallP or -1) end)
-        for i = 1, math.min(5, #rated) do lines[#lines + 1] = ("%d. %s"):format(i, one(rated[i])) end
-        return lines
-    end
-    local scope = ns.settings.luckScope or "dungeon"
+    local part = function(k) return M:AnnouncePart(k) end
+    local wantValue = part("value") and ns.settings.luckLootValue ~= false
+    local wantLuck, wantVs, wantRolls, wantWins = part("luck"), part("vsgroup"), part("rolls"), part("wins")
+    if not (wantValue or wantLuck or wantVs or wantRolls or wantWins) then return lines end
+    local scope = simple() and "dungeon" or (ns.settings.luckScope or "dungeon")
     local group = R:GroupNames()
-    local all = R:Rows(scope, "luck", (ns.settings.luckGroupOnly ~= false and group) or nil)
+    local only = simple() and R:GroupOrSelf() or ((ns.settings.luckGroupOnly ~= false and group) or nil)
     local rows = {}
-    for _, r in ipairs(all) do if not r.empty then rows[#rows + 1] = r end end
+    for _, r in ipairs(R:Rows(scope, "vsgroup", only)) do if not r.empty then rows[#rows + 1] = r end end
     if #rows == 0 then return lines end
+    -- group average for "vs group"
+    local sum, nP = 0, 0
+    for _, r in ipairs(rows) do if r.overallP then sum = sum + r.overallP; nP = nP + 1 end end
+    local avg = nP > 0 and sum / nP or 0.5
+    local onlyValue = wantValue and not (wantLuck or wantVs or wantRolls or wantWins)
+    if onlyValue then
+        local any = false
+        for _, r in ipairs(rows) do if (r.lootValue or 0) > 0 then any = true end end
+        if not any then return lines end
+    end
+    local function one(r)
+        local bits = {}
+        if wantValue then bits[#bits + 1] = ((r.lootValue or 0) > 0) and ns:Money(r.lootValue, true) or "nothing yet" end
+        if wantLuck then
+            bits[#bits + 1] = r.overallP and ("%s luck, %s"):format(pct(r.overallP), (R:Label(r.overallP)) or "") or "too few rolls to rate"
+        end
+        if wantVs and r.overallP and group and nP > 1 then
+            local pts = math.floor((r.overallP - avg) * 100 + 0.5)
+            bits[#bits + 1] = ("%s%d vs group"):format(pts >= 0 and "+" or "-", math.abs(pts))
+        end
+        if wantRolls and (r.n or 0) > 0 then bits[#bits + 1] = ("avg roll %.1f over %d"):format(r.avg100 or 0, r.n) end
+        if wantWins and r.winAll then
+            bits[#bits + 1] = ("won %d%% of %d contested (fair %d%%)"):format(math.floor(r.winAll.rate * 100 + 0.5),
+                r.contests, math.floor(r.winAll.fair * 100 + 0.5))
+        end
+        return table.concat(bits, ", ")
+    end
     local label = scope == "dungeon" and R:SessionLabel()
         or (scope == "character" and ("as " .. (UnitName("player") or "this character")) or "all characters")
-    lines[1] = ("Roll luck (%s), unluckiest first:"):format(label)
-    for i = 1, math.min(5, #rows) do
-        local r = rows[i]
-        local rating = r.rated and ("%s %s"):format((R:Label(r.rollP)), pct(r.rollP)) or "too few rolls"
-        local loot = r.winAll and (", won %d%% of %d contested (fair %d%%)"):format(math.floor(r.winAll.rate * 100 + 0.5),
-            r.contests, math.floor(r.winAll.fair * 100 + 0.5)) or ""
-        if (r.lootRolls or 0) > 0 then loot = loot .. (", %d need/%d greed"):format(r.needRolls, r.greedRolls) end
-        table.insert(lines, ("%d. %s: %s (avg %.1f over %d%s)"):format(i, r.name, rating, r.avg100 or 0, r.n, loot))
+    local what = onlyValue and "loot" or "luck"
+    if not group then
+        lines[1] = ("My %s (%s): %s"):format(what, label, one(rows[1]))
+        return lines
     end
+    if onlyValue then
+        table.sort(rows, function(x, y) return (x.lootValue or 0) > (y.lootValue or 0) end)
+        lines[1] = ("Group loot (%s), most first:"):format(label)
+    else
+        table.sort(rows, function(x, y) return (x.overallP or -1) > (y.overallP or -1) end)
+        lines[1] = ("Group luck (%s), luckiest first:"):format(label)
+    end
+    for i = 1, math.min(5, #rows) do lines[#lines + 1] = ("%d. %s: %s"):format(i, rows[i].name, one(rows[i])) end
     return lines
 end
 
 -- to: "group" | "guild" | "say" | "self" (nil = last pick, default group)
 function M:Report(to)
     local lines = self:AnnounceLines()
-    if #lines == 0 then ns:Print("Nothing to announce yet: no rolls recorded this session."); return end
+    if #lines == 0 then
+        ns:Print("Nothing to announce yet" .. ((M:AnnouncePart("value") and ns.settings.luckLootValue ~= false) and ": no loot recorded this session." or ": no rolls recorded this session.")
+            .. " Pick what to include from the announce menu.")
+        return
+    end
     local channel, note = announceChannel(to)
     local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
     local failed = false

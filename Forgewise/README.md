@@ -150,8 +150,8 @@ A damage-meter-style panel that tracks every `/roll` and every Need/Greed loot r
   - **Roll streaks:** 3 or more rolls in a row of 76+ or 25 and under.
   - Click a popup to dismiss it. Under **options** on the meter you can turn popups and sound on or off, include your group's streaks, and preview both popups. The slash versions are `/luck popups`, `/luck sound`, `/luck streaks me|group` and `/luck test`.
 - **Buttons:** **report** posts the standings to party or raid chat. **reset** clears the Session tally.
-- **Loot value:** each player's looted items are added up, each at its vendor price or AH value (after the AH cut), whichever is higher. The total shows next to their luck, with the group total under the list. Pick **Loot value** in the detailed meter to rank players by it. Announcing includes it. Turn it off under Settings → Roll luck.
-- **Announce:** the **announce** button (on both the simple and detailed meter) posts the luck shown to party/raid, guild or say, or just your own chat. It remembers your last pick. Solo, "party/raid" shows it only to you. `/luck announce [party|guild|say|me]` does the same.
+- **Loot value:** each player's looted items are added up, each at its vendor price or AH value (after the AH cut), whichever is higher. The total shows next to their luck, with the group total under the list. Pick **Loot value** in the detailed meter to rank players by it. It's what the announce button posts by default. Turn it off under Settings → Roll luck.
+- **Announce:** the **announce** button (on both the simple and detailed meter) posts to party/raid, guild or say, or just your own chat. It remembers your last pick. By default it posts only each player's loot value. Tick more under **Include** in the same menu: luck % and rating, points vs group, average roll, contested wins. Solo, "party/raid" shows it only to you. `/luck announce [party|guild|say|me]` does the same.
 - **Commands:** `/luck` toggles the meter. `/luck auto` opens it automatically when your group rolls. `/luck wipe character confirm` clears this character's stats, and `/luck wipe confirm` clears the all-characters total.
 
 ## Performance
