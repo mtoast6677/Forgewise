@@ -406,13 +406,14 @@ function UI:RenderNPC(items)
     end
     local srcText = ({
         classic = "|cff999999classic 1.12 data|r",
-        blend = ((ns.Theme.AC() .. "classic + %d Forever kills|r")):format(res.corpses),
-        forever = ("|cff59ff73Forever data, %d kills|r"):format(res.corpses),
+        blend = ((ns.Theme.AC() .. "classic + %d Forever corpses|r")):format(res.corpses),
+        forever = ("|cff59ff73Forever data, %d corpses|r"):format(res.corpses),
     })[res.source] or ""
-    local killed = ""
-    if ns.LootLog and ns.settings.lifetimeLoot ~= false then
-        local mc = ns.LootLog:Data("char").mobs[res.id]
-        killed = ("  ·  |cffffffffyou've killed %d|r"):format(mc and mc.k or 0)
+    local killed
+    do
+        local mc = ns.LootLog and ns.settings.lifetimeLoot ~= false and ns.LootLog:Data("char").mobs[res.id]
+        local looted = mc and mc.k or 0
+        killed = ("  ·  |cffffffffkilled %d|r  ·  looted %d"):format(math.max(res.kills or 0, looted), looted)
     end
     F.sub:SetText(("Level %s%s  ·  %s%s"):format(lvl, rank, srcText, killed))
     local ahT, venT, evT = D:Totals(res)
@@ -690,7 +691,9 @@ function UI:RenderLife(items)
         local m = data.mobs[UI.lifeMob] or { k = 0, copper = 0, items = {} }
         local ahT, venT = LL:Totals(m)
         F.title:SetText(mobName(UI.lifeMob, m))
-        F.sub:SetText(("%s  ·  |cffffffffkilled and looted %d|r  ·  lifetime"):format(who, m.k or 0))
+        local own = ns.Drops:Lookup(UI.lifeMob)
+        local kills = math.max(own and own.kills or 0, m.k or 0)
+        F.sub:SetText(("%s  ·  |cffffffffkilled %d|r  ·  looted %d  ·  lifetime"):format(who, kills, m.k or 0))
         F.boxes[1].value:SetText(money(ahT, true)); F.boxes[2].value:SetText(money(venT, true)); F.boxes[3].value:SetText(money(m.copper, true))
         items[#items + 1] = { back = true, name = "< All mobs", icon = "Interface\\Icons\\INV_Misc_Bag_10" }
         lifeItemRows(items, m.items, m.k, UI.lifeMob)

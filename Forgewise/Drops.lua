@@ -483,6 +483,7 @@ end
 D.MoneyFromText = moneyFromText
 
 local countedCorpse = {}   -- [guid] = time (don't count a corpse twice)
+local emptyCorpse = {}     -- [guid] = npcID: counted as "nothing dropped" (no loot sparkle)
 local pending = {}         -- deltas to share: [npcID] = { k, c, i = {} }
 
 local function bump(t, npcID, name, lvl)
@@ -524,6 +525,14 @@ function D:OnLootReady()
         for k = 1, #src, 2 do
             local guid, qty = src[k], src[k + 1] or quantity or 1
             local npcID = npcFromGUID(guid)
+            if npcID and emptyCorpse[guid] then
+                -- we counted it as empty but it had loot after all: undo, then count it normally
+                local e, m = s.own[npcID], s.session and s.session.mobs[npcID]
+                if e then e.k = math.max(0, e.k - 1); e.empty = math.max(0, (e.empty or 1) - 1) end
+                local p = bump(pending, npcID); p.k = p.k - 1
+                if m then m.corpses = math.max(0, m.corpses - 1) end
+                emptyCorpse[guid], countedCorpse[guid] = nil, nil
+            end
             if npcID then
                 if not countedCorpse[guid] or countedCorpse[guid] == now then
                     if not countedCorpse[guid] then
@@ -556,7 +565,26 @@ function D:OnLootReady()
         end
     end
     -- forget old corpses
-    for g, t in pairs(countedCorpse) do if now - t > 900 then countedCorpse[g] = nil end end
+    for g, t in pairs(countedCorpse) do if now - t > 900 then countedCorpse[g] = nil; emptyCorpse[g] = nil end end
+    if ns.DropsUI and ns.DropsUI.Refresh then ns.DropsUI:Refresh() end
+end
+
+-- A kill of yours that leaves nothing to loot (no sparkle) still counts as a corpse
+-- with nothing on it, so rates and value per kill aren't inflated by only counting
+-- corpses that had loot. Solo and your own tap only (in a group the loot may be
+-- someone else's). Skipped quietly if the game hides the answer.
+function D:CheckEmpty(guid, npcID)
+    if not guid or countedCorpse[guid] or not CanLootUnit then return end
+    local ok, hasLoot = pcall(CanLootUnit, guid)
+    if not ok or (issecretvalue and issecretvalue(hasLoot)) or hasLoot ~= false then return end
+    local s = store()
+    countedCorpse[guid], emptyCorpse[guid] = GetTime(), npcID
+    local c = D:Classic(npcID)
+    local e = bump(s.own, npcID, c and c.name)
+    e.k = e.k + 1; e.empty = (e.empty or 0) + 1
+    local p = bump(pending, npcID); p.k = p.k + 1
+    local m = sessionAdd(npcID, 0)
+    m.corpses = m.corpses + 1
     if ns.DropsUI and ns.DropsUI.Refresh then ns.DropsUI:Refresh() end
 end
 ns:On("LOOT_READY", function() pcall(D.OnLootReady, D) end)
@@ -585,6 +613,9 @@ local function checkTarget()
     local t0 = engaged[guid]
     if not t0 then return end
     engaged[guid] = nil
+    if not (IsInGroup and IsInGroup()) and not (UnitIsTapDenied and UnitIsTapDenied("target")) and C_Timer and C_Timer.After then
+        C_Timer.After(1.5, function() pcall(D.CheckEmpty, D, guid, npcID) end)
+    end
     local s = store()
     local e = bump(s.own, npcID)
     e.kills = (e.kills or 0) + 1
