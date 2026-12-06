@@ -1,7 +1,7 @@
 -- Forgewise: core (namespace, events, saved variables, helpers)
 local ADDON, ns = ...
 ns.name = ADDON
-ns.version = "1.0.49"
+ns.version = "1.0.50"
 ns.PATH = "Interface\\AddOns\\" .. ADDON .. "\\"   -- works whatever the folder is called
 ns.ICON = ns.PATH .. "Media\\Icon"   -- 64x64, round, for small spots (minimap, addon list)
 ns.LOGO = ns.PATH .. "Media\\Logo"   -- 256x256 ringed logo
@@ -196,9 +196,9 @@ ns.defaults = {
     dropButton = true,        -- on-screen button
     dropButtonAttach = true,  -- button sits on the target frame (off = free, draggable)
     dropShowAH = true, dropShowVendor = true, dropShowEV = true, -- value boxes
-    dropQuestTab = true,      -- quest items (off = hidden entirely)
+    dropQuestTab = false,     -- quest items tab (off = listed under Drops)
     dropOneTimeTab = true,    -- one-time drops, e.g. quest starters (off = hidden entirely)
-    dropSessionTab = true,    -- loot tracker
+    dropSessionTab = true,    -- (unused: session loot lives in /fw loot)
     dropDungeonTab = true,    -- Dungeon tab: bosses and dungeon-only drops (in instances)
     dropHighlight = true,     -- mark upgrades, recipe reagents, tracked items
     dropTooltip = true,       -- value per kill + worth-killing rating on mob tooltips
@@ -324,6 +324,10 @@ ns:On("ADDON_LOADED", function(name)
     ForgewiseCharDB.professions = ForgewiseCharDB.professions or {}
     ForgewiseCharDB.skipped = ForgewiseCharDB.skipped or {}   -- [normalized recipe name] = original name
     ns.db, ns.char, ns.settings = db, ForgewiseCharDB, db.settings
+    if not db.settings.questTabV2 then        -- 1.0.50: Quest tab off by default; quest items fold into Drops
+        db.settings.dropQuestTab = false
+        db.settings.questTabV2 = true
+    end
     if not db.settings.luckDefaultV2 then
         db.settings.luckMetric = "vsgroup"
         db.settings.luckDefaultV2 = true
@@ -768,7 +772,7 @@ SlashCmdList.WOWFORDUMMIES = function(msg)
         if ns.Hub then ns.Hub.lootTab = (arg == "players" and "players") or "loot"; ns.Hub:Open("loot") end
         return
     elseif cmd == "lifetime" or cmd == "life" then
-        if ns.DropsUI then ns.DropsUI:OpenTab("life") end
+        if ns.DropsUI then ns.DropsUI.lifeAll, ns.DropsUI.lifeMob = true, nil; ns.DropsUI:OpenTab("life") end
         return
     elseif cmd == "list" then
         if ns.UI then ns.UI:Toggle() end

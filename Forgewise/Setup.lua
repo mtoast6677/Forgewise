@@ -437,7 +437,7 @@ local function dropWindow(f, focus)
         local v = txt(b, 11); v:SetPoint("BOTTOM", 0, 3); v:SetJustifyH("CENTER"); v:SetText(l[2])
         if focus == l[3] then ns:ShowGlow(b, ns.GLOW_GOLD, 1) end
     end
-    local tabs = { { "Drops", nil }, { "Quest", "dropQuestTab" }, { "One-time", "dropOneTimeTab" }, { "Session", "dropSessionTab" } }
+    local tabs = { { "Drops", nil }, { "Quest", "dropQuestTab" }, { "One-time", "dropOneTimeTab" }, { "Lifetime", "lifetimeLoot" } }
     for i, tb in ipairs(tabs) do
         local x = txt(w, 10); x:SetPoint("TOPLEFT", 12 + (i - 1) * 62, -68)
         x:SetText((i == 1 or focus == tb[2]) and ("|cffffe7a8" .. tb[1] .. "|r") or ("|cff888888" .. tb[1] .. "|r"))
@@ -776,10 +776,9 @@ local PAGES = {
         { key = "dropShowEV", label = "Expected value per kill", parent = "dropLookup", desc = "Each item at the better of its AH or vendor price, times its drop chance, plus coins. Quest and one-time items aren't counted." },
     } },
     { key = "drops2", title = "Lookup drops: extras", intro = "Extra tabs and helpers for the drop window. Turning a tab off hides those items completely.", options = {
-        { key = "dropQuestTab", label = "Quest items tab", parent = "dropLookup", desc = "Quest items get their own tab. Off: quest items don't show anywhere in the window." },
+        { key = "dropQuestTab", label = "Quest items tab", parent = "dropLookup", desc = "Quest items get their own tab. Off (default): they're listed under Drops in a Quest items section." },
         { key = "dropOneTimeTab", label = "One-time drops tab", parent = "dropLookup", desc = "Items that start a quest (you only need one) get their own tab. Off: they don't show anywhere in the window." },
         { key = "dropDungeonTab", label = "Dungeon tab", parent = "dropLookup", desc = "Inside a dungeon or raid: its bosses with their drops, plus the items only that dungeon's trash drops (and new Forever items you've looted there). /fw dungeon opens it." },
-        { key = "dropSessionTab", label = "Loot tracker (Session tab)", parent = "dropLookup", desc = "Everything you've looted this session: total value, gold per hour, kills, and value per mob. Right-click the tab's list to reset it." },
         { key = "dropHighlight", label = "Highlight drops I care about", parent = "dropLookup", desc = "Marks drops that are gear upgrades for your specs (green ^), reagents for your recipes (blue R), or items you're tracking in the luck meter (gold *)." },
         { key = "dropTooltip", label = "Worth-killing rating on mobs", parent = "dropLookup", desc = "Mob tooltips show loot value per kill (and per minute once you've killed a few), rated great / good / average / poor against typical mobs of that level." },
         { key = "dropSections", label = "Rare and world drop sections", parent = "dropLookup", desc = "Drops only a handful of mobs have (a dungeon's pool, a boss's own loot) are listed first under Rare drops; drops that come from mobs all over the world go last under World drops." },

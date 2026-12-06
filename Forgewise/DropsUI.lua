@@ -34,7 +34,6 @@ local TABS = {
     { key = "drops", label = "Drops" },
     { key = "quest", label = "Quest", setting = "dropQuestTab" },
     { key = "once", label = "One-time", setting = "dropOneTimeTab" },
-    { key = "session", label = "Session", setting = "dropSessionTab" },
     { key = "life", label = "Lifetime", setting = "lifetimeLoot" },
     { key = "dungeon", label = "Dungeon", setting = "dropDungeonTab", when = function() return UI.DungeonLoot() ~= nil end },
 }
@@ -176,8 +175,8 @@ local function build()
     F.chips:SetHeight(20)
     F.chips.b = {}
     local CHIPS = {
-        { "Items", function() UI.lifeView = "items"; UI.lifeMob = nil end, function() return (UI.lifeView or "items") == "items" and not UI.lifeMob end },
-        { "By mob", function() UI.lifeView = "mobs"; UI.lifeMob = nil end, function() return UI.lifeView == "mobs" or UI.lifeMob ~= nil end },
+        { "Items", function() UI.lifeView = "items"; UI.lifeMob = nil; UI.lifeAll = true end, function() return (UI.lifeView or "items") == "items" and not UI.lifeMob end },
+        { "By mob", function() UI.lifeView = "mobs"; UI.lifeMob = nil; UI.lifeAll = true end, function() return UI.lifeView == "mobs" or UI.lifeMob ~= nil end },
         { "Character", function() UI.lifeScope = "char" end, function() return (UI.lifeScope or "char") == "char" end },
         { "Account", function() UI.lifeScope = "account" end, function() return UI.lifeScope == "account" end },
     }
@@ -224,6 +223,17 @@ local function build()
     F.empty = txt(F.list, 11, "CENTER"); F.empty:SetPoint("TOPLEFT", 10, -30); F.empty:SetPoint("TOPRIGHT", -10, -30)
     Th:Style(F.empty, nil, "dim"); F.empty:SetJustifyV("TOP")
     F.foot = txt(F, 10, nil, "muted"); F.foot:SetPoint("BOTTOMLEFT", 10, 7); F.foot:SetPoint("BOTTOMRIGHT", -10, 7)
+    -- Drops tab sort: value per kill -> item value -> chance (world drops always stay at the bottom)
+    F.sort = CreateFrame("Button", nil, F); F.sort:SetSize(130, 14); F.sort:SetPoint("BOTTOMRIGHT", -10, 6)
+    F.sort.t = txt(F.sort, 10, "RIGHT"); F.sort.t:SetAllPoints()
+    F.sort:SetScript("OnClick", function() UI:NextSort() end)
+    F.sort:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText("Sort drops")
+        GameTooltip:AddLine("Value per kill: chance x price. Item value: priciest item first. Chance: most likely first. World drops stay at the bottom.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    F.sort:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    F.sort:Hide()
     F:Hide()
 end
 
@@ -348,9 +358,11 @@ end
 
 function UI:Refresh()
     if not F or not F:IsShown() then return end
-    if UI.tab and not tabOn(TAB_BY_KEY[UI.tab] or TABS[1]) then UI.tab = "drops" end
+    if UI.tab and not (TAB_BY_KEY[UI.tab] and tabOn(TAB_BY_KEY[UI.tab])) then UI.tab = "drops" end
     UI.tab = UI.tab or "drops"
     layout()
+    UI.sortBy = UI.sortBy or (ns.settings and UI.SORT_LABEL[ns.settings.dropSort or ""] and ns.settings.dropSort) or "value"
+    F.sort:Hide(); F.foot:SetPoint("BOTTOMRIGHT", -10, 7)
     local items = {}
     F.empty:SetText("")
     if F.search:IsShown() then
@@ -397,7 +409,12 @@ function UI:RenderNPC(items)
         blend = ((ns.Theme.AC() .. "classic + %d Forever kills|r")):format(res.corpses),
         forever = ("|cff59ff73Forever data, %d kills|r"):format(res.corpses),
     })[res.source] or ""
-    F.sub:SetText(("Level %s%s  ·  %s"):format(lvl, rank, srcText))
+    local killed = ""
+    if ns.LootLog and ns.settings.lifetimeLoot ~= false then
+        local mc = ns.LootLog:Data("char").mobs[res.id]
+        killed = ("  ·  |cffffffffyou've killed %d|r"):format(mc and mc.k or 0)
+    end
+    F.sub:SetText(("Level %s%s  ·  %s%s"):format(lvl, rank, srcText, killed))
     local ahT, venT, evT = D:Totals(res)
     F.ev = evT
     F.boxes[1].value:SetText(money(ahT, true))
@@ -408,7 +425,7 @@ function UI:RenderNPC(items)
     for _, r in ipairs(res.rows) do
         local kind = (r.o and "once") or (r.q and "quest") or "drops"
         if kind == "once" and ns.settings.dropOneTimeTab == false then kind = nil end
-        if kind == "quest" and ns.settings.dropQuestTab == false then kind = nil end
+        if kind == "quest" and ns.settings.dropQuestTab == false then kind = "drops" end   -- no Quest tab: listed under Drops
         -- rare and world drops are unlikely per kill (often 0.02-0.05%) but worth knowing: they skip the minimum
         local worldOK = false
         if sections and kind == "drops" and r.p < minP and r.p >= 0.0001 then
@@ -423,20 +440,23 @@ function UI:RenderNPC(items)
                 color = { QC(it.quality) }, icon = C_Item.GetItemIconByID and C_Item.GetItemIconByID(r.id),
                 chance = pctText(r.p), mark = mark, why = why,
                 value = (kind == "drops" and r.value and r.value > 0) and money(r.value, true) or "",
-                sort = (UI.sortBy == "chance") and r.p or (r.p * (r.mult or 1) * (r.value or 0) + r.p * 0.0001),
+                sort = (UI.sortBy == "chance") and r.p
+                    or (UI.sortBy == "item") and ((r.value or 0) + r.p * 0.0001)
+                    or (r.p * (r.mult or 1) * (r.value or 0) + r.p * 0.0001),
+                quest = r.q or nil,
             }
         end
     end
     table.sort(items, function(a, b) return a.sort > b.sort end)
     -- Drops tab: rare drops (only a handful of mobs drop them) on top, world drops at the bottom
     if UI.tab == "drops" and ns.settings.dropSections ~= false and #items > 0 then
-        local groups = { rare = {}, normal = {}, world = {} }
+        local groups = { rare = {}, normal = {}, world = {}, quest = {} }
         for _, it in ipairs(items) do
             local cls, n = D:DropClass(it.id)
             it.droppers = n
-            table.insert(groups[cls], it)
+            table.insert(groups[it.quest and "quest" or cls], it)
         end
-        if #groups.rare > 0 or #groups.world > 0 then
+        if #groups.rare > 0 or #groups.world > 0 or #groups.quest > 0 then
             wipe(items)
             UI.open = UI.open or {}
             local function add(list, title, hint, cap, key)
@@ -455,6 +475,7 @@ function UI:RenderNPC(items)
             end
             add(groups.rare, "Rare drops", "few mobs", 10, "rare")
             add(groups.normal, "Drops", "")
+            add(groups.quest, "Quest items", "")
             add(groups.world, "World drops", "anywhere", 5, "world")
         end
     end
@@ -470,8 +491,23 @@ function UI:RenderNPC(items)
             coins = coins .. "  ·  you: " .. m.k .. " looted, " .. money(ahT, true)
         end
     end
-    local tip = UI.tab == "drops" and ("  ·  sorted by " .. (UI.sortBy == "chance" and "chance" or "value") .. " (right-click to switch)") or ""
-    F.foot:SetText(coins .. tip)
+    F.foot:SetText(coins)
+    if UI.tab == "drops" or UI.tab == "once" or UI.tab == "quest" then
+        F.sort.t:SetText("sort: |cffffd100" .. UI.SORT_LABEL[UI.sortBy or "value"] .. "|r")
+        F.sort:Show(); F.foot:SetPoint("BOTTOMRIGHT", -144, 7)
+    end
+end
+
+UI.SORT_ORDER = { "value", "item", "chance" }
+UI.SORT_LABEL = { value = "value per kill", item = "item value", chance = "chance" }
+function UI:NextSort()
+    local cur = UI.sortBy or "value"
+    for i, k in ipairs(UI.SORT_ORDER) do
+        if k == cur then UI.sortBy = UI.SORT_ORDER[i % #UI.SORT_ORDER + 1]; break end
+    end
+    if ns.settings then ns.settings.dropSort = UI.sortBy end
+    UI.offset = 0
+    UI:Refresh()
 end
 
 -- The dungeon you're in: its name and loot table (bosses + exclusive trash), or nil.
@@ -647,12 +683,14 @@ function UI:RenderLife(items)
     if not LL then return end
     local scope = UI.lifeScope or "char"
     local data = LL:Data(scope)
+    -- opened on a mob (bag button, target): Lifetime is what you've looted from that mob
+    if UI.npc and not UI.lifeAll and not UI.lifeMob then UI.lifeMob = UI.npc end
     local who = scope == "account" and "Account" or (UnitName("player") or "Character")
     if UI.lifeMob then
         local m = data.mobs[UI.lifeMob] or { k = 0, copper = 0, items = {} }
         local ahT, venT = LL:Totals(m)
         F.title:SetText(mobName(UI.lifeMob, m))
-        F.sub:SetText(("%s  ·  looted %dx  ·  lifetime"):format(who, m.k or 0))
+        F.sub:SetText(("%s  ·  |cffffffffkilled and looted %d|r  ·  lifetime"):format(who, m.k or 0))
         F.boxes[1].value:SetText(money(ahT, true)); F.boxes[2].value:SetText(money(venT, true)); F.boxes[3].value:SetText(money(m.copper, true))
         items[#items + 1] = { back = true, name = "< All mobs", icon = "Interface\\Icons\\INV_Misc_Bag_10" }
         lifeItemRows(items, m.items, m.k, UI.lifeMob)
@@ -776,7 +814,7 @@ function UI:RowClick(r, btn)
     local d = r.data
     if btn == "RightButton" then
         if UI.tab == "session" and not F.search:IsShown() then D:ResetSession()
-        else UI.sortBy = (UI.sortBy == "chance") and "value" or "chance" end
+        else UI:NextSort() end
         UI:Refresh(); return
     end
     if d and d.toggle then UI.open = UI.open or {}; UI.open[d.toggle] = not UI.open[d.toggle]; UI:Refresh(); return end
@@ -786,7 +824,7 @@ function UI:RowClick(r, btn)
     end
     if not d or d.header or d.grey then return end
     if d.lifeMob then UI.lifeMob = d.npc; UI.offset = 0; UI:Refresh(); return end
-    if d.back then UI.lifeMob = nil; UI.offset = 0; UI:Refresh(); return end
+    if d.back then UI.lifeMob = nil; UI.lifeAll = true; UI.offset = 0; UI:Refresh(); return end
     if d.pick then UI.searchItem = d.pick; UI.offset = 0; UI:Refresh(); return end
     if d.npc then UI:Show(d.npc, d.name); return end
     if d.id then
@@ -824,6 +862,7 @@ function UI:Show(npcID, name, keepCands)
     if not keepCands then UI.cands, UI.candIdx = nil, nil end
     if name and issecretvalue and issecretvalue(name) then name = nil end
     UI.npc, UI.npcName, UI.offset = npcID, name, 0
+    UI.lifeAll, UI.lifeMob = nil, nil   -- Lifetime shows this mob's loot again
     if F.search:IsShown() then F.search:Hide() end
     if UI.tab == "session" or UI.tab == "life" then UI.tab = "drops" end
     F:Show(); F:Raise()
@@ -885,6 +924,9 @@ end
 ns.ShowWowhead = function(kind, id, name) UI:ShowLink(kind, id, name) end
 
 function UI:OpenTab(key)
+    if key == "session" and ns.Hub then   -- session loot lives in /fw loot now
+        ns.Hub.lootTab = "session"; ns.Hub:Open("loot"); return
+    end
     if not F then build() end
     if F.search:IsShown() then F.search:Hide() end
     UI.tab, UI.offset = key, 0
@@ -948,8 +990,8 @@ local function buildButton()
             if UI.DungeonLoot() and ns.settings.dropDungeonTab ~= false then
                 UI:OpenTab("dungeon")
             else
-                ns:Print("The game hides which mob this is inside dungeons, so here's everything you've looted this run. Loot a corpse to see what that mob drops.")
-                UI:OpenTab("session")
+                ns:Print("The game hides which mob this is inside dungeons, so here's everything you've looted this session. Loot a corpse to see what that mob drops.")
+                if ns.Hub then ns.Hub.lootTab = "session"; ns.Hub:Open("loot") end
             end
         else UI:Toggle() end
     end)

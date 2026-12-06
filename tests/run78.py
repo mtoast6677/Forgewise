@@ -34,7 +34,7 @@ res = L.execute(r"""return function(ns)
   local opened
   local oo = UI.OpenTab; UI.OpenTab = function(self, k) opened = k end
   B:GetScript("OnClick")(B, "LeftButton")
-  check("click opens this run's loot", opened == "session")
+  check("click opens the dungeon tab or session loot in /fw loot", opened == "dungeon" or (ns.Hub.lootTab == "session"))
   UI.OpenTab = oo
   -- 3) open world, hidden -> no button
   INST = false; UI:UpdateButton()
