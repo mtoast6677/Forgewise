@@ -1166,12 +1166,70 @@ local function typicalAt(level)
 end
 UI.TypicalAt = typicalAt
 
--- Rated on vendor value (coins + vendor price of drops) so every mob is compared the same way
-function UI:Worth(res, vendorValue)
+-- Typical loot value per kill at a level, at AH prices (AH after cut, or vendor if
+-- higher): the median of regular mobs of that level in the classic data, priced with
+-- your current AH data. Worked out once per level and again only when prices change.
+local byLevel        -- [level] = { npcIDs } (regular mobs, built once)
+local ahTypical = {} -- [level] = { v, pv }
+local function mobsAt(level)
+    if not byLevel then
+        byLevel = {}
+        local ids = {}
+        for id in pairs((ns.DropData and ns.DropData.npc) or {}) do ids[#ids + 1] = id end
+        table.sort(ids)
+        for _, id in ipairs(ids) do
+            local raw = ns.DropData.npc[id]
+            local lo, rank = raw:match("^[^\t]*\t(%d+)\t%d+\t([^\t]*)\t")
+            lo = tonumber(lo)
+            if lo and rank == "" then
+                local t = byLevel[lo] or {}
+                byLevel[lo] = t
+                if #t < 80 then t[#t + 1] = id end
+            end
+        end
+    end
+    return byLevel[level] or {}
+end
+local function classicAHValue(npcID)
+    local c = D:Classic(npcID)
+    if not c then return nil end
+    local v = (c.gMin + c.gMax) / 2
+    for id, d in pairs(c.drops) do
+        if not d.q and not d.o then
+            local ah, vendor = D:Values(id)
+            v = v + d.p * (d.mult or 1) * math.max(ah or 0, vendor or 0)
+        end
+    end
+    return v
+end
+function UI.TypicalAH(level)
+    level = math.max(1, math.min(63, level or 1))
+    local pv = ns.priceVersion or 0
+    local c = ahTypical[level]
+    if c and c.pv == pv then return c.v end
+    local vals = {}
+    for _, id in ipairs(mobsAt(level)) do
+        local v = classicAHValue(id)
+        if v and v > 0 then vals[#vals + 1] = v end
+    end
+    local v
+    if #vals >= 5 then
+        table.sort(vals)
+        v = vals[math.floor((#vals + 1) / 2)]
+    else
+        v = typicalAt(level)   -- too few mobs at this level: vendor baseline
+    end
+    ahTypical[level] = { v = v, pv = pv }
+    return v
+end
+
+-- Rated on loot value per kill at AH prices (AH after cut, or vendor if higher),
+-- against a typical regular mob of the same level priced the same way
+function UI:Worth(res, value)
     local lvl = res.lo or UnitLevel("player")
-    local typical = typicalAt(lvl)
-    if typical <= 0 then return nil end
-    local r = vendorValue / typical
+    local typical = UI.TypicalAH(lvl)
+    if not typical or typical <= 0 then return nil end
+    local r = value / typical
     if r >= 2 then return "great", { 0.3, 1, 0.45 }
     elseif r >= 1.25 then return "good", { 0.6, 0.95, 0.4 }
     elseif r >= 0.75 then return "average", { 0.85, 0.8, 0.45 }
@@ -1191,8 +1249,8 @@ local function onUnitTooltip(tt)
         local right
         local res = D:Lookup(npc)
         if res then
-            local _, ven, ev = D:Totals(res)
-            local word, col = UI:Worth(res, ven)
+            local _, _, ev = D:Totals(res)
+            local word, col = UI:Worth(res, ev)
             right = money(ev, true) .. "/kill"
             if res.ttk and res.ttk > 0 then right = right .. "  ·  " .. money(ev / res.ttk * 60, true) .. "/min" end
             right = right .. (word and ("  |cff%02x%02x%02x%s|r"):format(math.floor(col[1] * 255), math.floor(col[2] * 255), math.floor(col[3] * 255), word) or "")

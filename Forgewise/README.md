@@ -213,7 +213,7 @@ Prices are cached until Auctionator's data changes, and gear comparisons until y
 - **Extras:**
   - **Reverse lookup:** Ctrl-click an item, or search by name, to see which mobs drop it.
   - **Highlights:** marks for gear upgrades (^), recipe reagents (R) and tracked items (*).
-  - **Mob tooltips:** value per kill, value per minute once you have a few kills, and a great / good / average / poor rating against mobs of the same level.
+  - **Mob tooltips:** value per kill, value per minute once you have a few kills, and a great / good / average / poor rating: the mob's loot value per kill at AH prices (AH after the cut, or vendor if higher) against the median regular mob of its level priced the same way with your AH data. Great is 2x or more, good 1.25x, average 0.75x to 1.25x, poor under 0.75x.
 - **License:** because it includes GPL v3 data, Forgewise is released under the GPL v3. See LICENSE.txt and CREDITS.txt.
 
 ## Drop window extras (v0.19)
