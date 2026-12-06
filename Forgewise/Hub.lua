@@ -381,7 +381,47 @@ PAGES = {
                   "   ·   last pull: " .. (PSx.Ago(fr.pull) or "never")) })
               status[2] = { t = "text", text = ("Price sharing: %d prices from other players  ·  %d addon users heard from today  ·  %d messages sent%s"):format(
                   st.items, st.peers, st.sent, st.queued > 0 and ("  ·  " .. st.queued .. " waiting") or "") }
-              status[3] = { t = "actions", buttons = {
+              -- your group: who has Forgewise, and a button to get their prices
+              local inGroup = IsInGroup and IsInGroup()
+              local mates = {}
+              if inGroup and ns.Peers then
+                  local db = ns.Peers:DB()
+                  local n = (GetNumGroupMembers and GetNumGroupMembers()) or 0
+                  local raid = IsInRaid and IsInRaid()
+                  for i = 1, raid and n or math.max(0, n - 1) do
+                      local ok, name = pcall(UnitName, (raid and "raid" or "party") .. i)
+                      if ok and name and not (issecretvalue and issecretvalue(name)) and name ~= UnitName("player") then
+                          local e = db[name]
+                          mates[#mates + 1] = e and (name .. " " .. Th:Wrap("dim", e.v)) or Th:Wrap("muted", name .. " (no reply yet)")
+                      end
+                  end
+              end
+              local partyLine = not inGroup and Th:Wrap("dim", "Group up with someone who runs Forgewise to get their prices.")
+                  or (IsInInstance and IsInInstance()) and Th:Wrap("warn", "Addons can't trade prices inside a dungeon. Try again outside.")
+                  or ("Your group: " .. (#mates > 0 and table.concat(mates, ", ") or Th:Wrap("dim", "nobody else")))
+              local partyRow = { t = "text", text = partyLine }
+              local partyBtn = { "Get prices from my party", function()
+                  local n, why = ns.PriceShare:PullParty()
+                  if n > 0 then
+                      ns:Print("Asked your group for " .. n .. " prices. Answers arrive over the next ~20 seconds.")
+                      C_Timer.After(25, function()
+                          local pl = ns.PriceShare.pulling
+                          local who = {}
+                          for name in pairs(pl and pl.from or {}) do who[#who + 1] = name end
+                          ns:Print(pl and pl.got > 0 and ("Got " .. pl.got .. " prices from " .. table.concat(who, ", ") .. ".")
+                              or "No prices came back. Whoever scanned needs Forgewise 1.0.53 or newer (older versions only share items their own recipes use), Price sharing turned on, and a scan from today or yesterday.")
+                          Hub:Render()
+                      end)
+                  elseif why == "nogroup" then ns:Print("You're not in a group.")
+                  elseif why == "blocked" then ns:Print("Addons can't trade prices inside a dungeon. Try again outside.")
+                  elseif why == "cooldown" then ns:Print("You just asked. Try again in 30 seconds.")
+                  elseif why == "current" then ns:Print("Your prices are already from today.")
+                  end
+                  Hub:Render()
+              end, inGroup }
+              status[#status + 1] = partyRow
+              status[4] = { t = "actions", buttons = {
+                  partyBtn,
                   { "Pull prices now", function()
                       local n, why = ns.PriceShare:Pull(true)
                       if n > 0 then
@@ -399,14 +439,14 @@ PAGES = {
                       elseif why == "current" then ns:Print("Your prices are already current.")
                       end
                       Hub:Render()
-                  end, true },
+                  end, not inGroup },
                   { "Share my prices now", function()
                       local n = ns.PriceShare:ShareFresh()
                       ns:Print(n > 0 and ("Sharing " .. n .. " prices from today's scan with your guild/group.") or "Nothing fresh to share: run an Auctionator scan first.")
                       Hub:Render()
                   end },
               } }
-              status[4] = { t = "slider", key = "ahPullMinutes", label = "Check for new prices every",
+              status[5] = { t = "slider", key = "ahPullMinutes", label = "Check for new prices every",
                   desc = "How often to ask your guild/group for prices you're missing. Faster doesn't help: the AH only allows a full scan every 15 minutes.",
                   min = 15, max = 120, step = 15, fmt = function(v) return v .. " min" end }
           end

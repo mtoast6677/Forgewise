@@ -1,7 +1,7 @@
 -- Forgewise: core (namespace, events, saved variables, helpers)
 local ADDON, ns = ...
 ns.name = ADDON
-ns.version = "1.0.52"
+ns.version = "1.0.53"
 ns.PATH = "Interface\\AddOns\\" .. ADDON .. "\\"   -- works whatever the folder is called
 ns.ICON = ns.PATH .. "Media\\Icon"   -- 64x64, round, for small spots (minimap, addon list)
 ns.LOGO = ns.PATH .. "Media\\Logo"   -- 256x256 ringed logo
@@ -475,6 +475,16 @@ SlashCmdList.WOWFORDUMMIES = function(msg)
     elseif cmd == "dropcheck" then
         if ns.DropsUI and ns.DropsUI.Diagnose then ns.DropsUI:Diagnose() end
         return
+    elseif cmd == "partyprices" or cmd == "pp" then
+        if ns.Hub then ns.Hub:Open("auction") end
+        if ns.PriceShare then
+            local n, why = ns.PriceShare:PullParty()
+            if n > 0 then ns:Print("Asked your group for " .. n .. " prices.")
+            elseif why == "nogroup" then ns:Print("You're not in a group.")
+            elseif why == "blocked" then ns:Print("Addons can't trade prices inside a dungeon.")
+            elseif why == "current" then ns:Print("Your prices are already from today.")
+            elseif why == "cooldown" then ns:Print("You just asked. Try again in 30 seconds.") end
+        end
     elseif cmd == "dungeon" or cmd == "dungeons" then
         if ns.DropsUI.DungeonLoot() then ns.DropsUI:OpenTab("dungeon")
         else ns:Print("You're not in a dungeon or raid Forgewise knows. The Dungeon tab appears in the drop window when you're inside one.") end

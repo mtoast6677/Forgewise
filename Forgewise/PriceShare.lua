@@ -133,8 +133,11 @@ function PS:Get(itemID, ownStale)
     local agreeing = 0
     for _, p in ipairs(recent) do if p <= med * AGREE and p >= med / AGREE then agreeing = agreeing + 1 end end
     if agreeing >= 2 then return math.floor(med), day - newest, agreeing end
-    -- a single report: only if it's in line with your own last-known price
-    if ownStale and ownStale > 0 and med <= ownStale * 2 and med >= ownStale / 2 then
+    -- a single report: used when you have no price of your own at all (nothing to
+    -- check it against, and it came from your guild, group or a friend), otherwise
+    -- only if it's in line with your own last-known price
+    if not ownStale or ownStale <= 0 then return math.floor(med), day - newest, 1 end
+    if med <= ownStale * 2 and med >= ownStale / 2 then
         return math.floor(med), day - newest, 1
     end
     return nil
@@ -383,11 +386,19 @@ function PS:Wanted(limit)
 end
 
 function PS:EncodeRequest(ids)
-    local parts = {}
-    for _, id in ipairs(ids) do parts[#parts + 1] = b36(id) end
-    local text = "Q1:" .. table.concat(parts, ",")
-    while #text > MAX_LEN do table.remove(parts); text = "Q1:" .. table.concat(parts, ",") end
-    return text
+    return PS:EncodeRequests(ids)[1] or "Q1:"
+end
+
+-- All ids, split into as many "Q1:" messages as needed
+function PS:EncodeRequests(ids)
+    local msgs, cur = {}, "Q1:"
+    for _, id in ipairs(ids) do
+        local tok = b36(id)
+        if #cur + #tok + 1 > MAX_LEN then msgs[#msgs + 1] = cur; cur = "Q1:" end
+        cur = cur .. (cur == "Q1:" and "" or ",") .. tok
+    end
+    if cur ~= "Q1:" then msgs[#msgs + 1] = cur end
+    return msgs
 end
 
 function PS:DecodeRequest(text)
@@ -405,39 +416,94 @@ function PS:Pull(manual)
     if manual and PS.lastPull and now - PS.lastPull < PULL_COOLDOWN then return 0, "cooldown" end
     local chats = targets()
     if #chats == 0 then return 0, "alone" end
-    local ids = PS:Wanted(60)
+    if not canSend() then return 0, "blocked" end
+    local ids = PS:Wanted(manual and 300 or 60)
     if #ids == 0 then return 0, "current" end
     PS.lastPull = now
     PS:Touch("pull")
     PS.pulling = { at = now, got = 0, from = {}, asked = #ids }
-    local text = PS:EncodeRequest(ids)
-    for _, chat in ipairs(chats) do enqueue(text, chat) end
+    for _, chat in ipairs(chats) do
+        for _, text in ipairs(PS:EncodeRequests(ids)) do enqueue(text, chat) end
+    end
     return #ids
 end
 
+-- Party/raid only: ask the people you're grouped with for their Auctionator prices
+-- on everything Forgewise prices for you that you haven't scanned today.
+PS.partyCooldown = 30
+function PS:PullParty()
+    if not enabled() then return 0, "off" end
+    if not (IsInGroup and IsInGroup()) then return 0, "nogroup" end
+    if not canSend() then return 0, "blocked" end
+    local now = time()
+    if PS.lastPartyPull and now - PS.lastPartyPull < PS.partyCooldown then return 0, "cooldown" end
+    local ids = PS:Wanted(400)
+    if #ids == 0 then return 0, "current" end
+    local chat = (IsInRaid and IsInRaid()) and "RAID" or "PARTY"
+    PS.lastPartyPull, PS.lastPull = now, now
+    PS:Touch("pull")
+    PS.pulling = { at = now, got = 0, from = {}, asked = #ids, party = true }
+    for _, text in ipairs(PS:EncodeRequests(ids)) do enqueue(text, chat) end
+    if ns.Peers and ns.Peers.Check then pcall(ns.Peers.Check, ns.Peers, false) end   -- learn who in the group has Forgewise
+    return #ids
+end
+
+-- Your Auctionator prices (seen today or yesterday) for these items: { [id] = { price, ageDays } }
+function PS:Lookup(ids)
+    local a = Auctionator and Auctionator.API and Auctionator.API.v1
+    local out = {}
+    if not (a and a.GetAuctionPriceByItemID) then return out end
+    for _, id in ipairs(ids) do
+        local ok, price = pcall(a.GetAuctionPriceByItemID, "WoWForDummies", id)
+        if ok and price and price > 0 then
+            local age = 0
+            if a.GetAuctionAgeByItemID then
+                local ok2, d = pcall(a.GetAuctionAgeByItemID, "WoWForDummies", id)
+                age = ok2 and d or 99
+            end
+            if (age or 99) <= 1 then out[id] = { price, age or 0 } end
+        end
+    end
+    return out
+end
+
+-- Answers come straight from your Auctionator data (anything you scanned today or
+-- yesterday), not only items your own recipes use. A request can span several
+-- messages: the parts that arrive while an answer is pending are merged into it.
 function PS:OnRequest(text, chat, who)
     if chat ~= "GUILD" and chat ~= "PARTY" and chat ~= "RAID" and chat:sub(1, 2) ~= "W:" then return end
     local ids = PS:DecodeRequest(text)
-    if not ids or pendingReply[chat] or time() - (lastReply[chat] or 0) < REPLY_EVERY then return end
-    -- what can we answer with our own scans from today?
-    local mine = {}
-    for _, e in ipairs(PS:Fresh(0)) do mine[e[1]] = e[2] end
-    local any = false
-    for _, id in ipairs(ids) do if mine[id] then any = true; break end end
-    if not any then return end
-    pendingReply[chat] = true
-    local asked = time()
-    local wait = REPLY_MIN + math.random() * (REPLY_MAX - REPLY_MIN)
+    if not ids then return end
+    local p = pendingReply[chat]
+    if p then
+        for _, id in ipairs(ids) do p.ids[#p.ids + 1] = id end
+        return
+    end
+    local small = chat ~= "GUILD"   -- party, raid, friend: answer every request
+    if not small and time() - (lastReply[chat] or 0) < REPLY_EVERY then return end
+    if not next(PS:Lookup(ids)) and not small then return end   -- guild: nothing of ours to offer
+    p = { ids = {}, asked = time() }
+    for _, id in ipairs(ids) do p.ids[#p.ids + 1] = id end
+    pendingReply[chat] = p
+    local wait = small and 6 or (REPLY_MIN + 4 + math.random() * (REPLY_MAX - REPLY_MIN - 2))
     C_Timer.After(wait, function()
         pendingReply[chat] = nil
-        local list = {}
-        for _, id in ipairs(ids) do
-            -- skip items someone else answered while we waited
-            if mine[id] and not (heard[id] and heard[id] >= asked) then list[#list + 1] = { id, mine[id] } end
+        local mine = PS:Lookup(p.ids)
+        local byAge, seen = {}, {}
+        for _, id in ipairs(p.ids) do
+            local m = mine[id]
+            -- skip items someone else answered while we waited (guild only: in a group, everyone's answer helps)
+            if m and not seen[id] and (small or not (heard[id] and heard[id] >= p.asked)) then
+                seen[id] = true
+                byAge[m[2]] = byAge[m[2]] or {}
+                table.insert(byAge[m[2]], { id, m[1] })
+            end
         end
-        if #list == 0 then return end
+        if not next(byAge) then return end
         lastReply[chat] = time()
-        for _, m in ipairs(PS:Encode(list, today())) do enqueue(m, chat) end
+        for age, list in pairs(byAge) do
+            for _, m in ipairs(PS:Encode(list, today() - age)) do enqueue(m, chat) end
+        end
     end)
 end
 

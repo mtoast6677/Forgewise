@@ -743,7 +743,7 @@ local PAGES = {
     } },
     { key = "auction", title = "Auction House", intro = "Extras that need Auctionator's price data. The Disenchant options start off unless this character has Enchanting.", options = {
         { key = "deTab", perChar = true, label = "Disenchant tab", desc = "Adds a Disenchant tab to the bottom of the Auction House. Scan finds gear selling for less than its disenchanted materials, most profitable first. Saved per character, and on by default only if this character has Enchanting." },
-        { key = "ahShare", label = "Share prices with other addon users", desc = "Your fresh Auctionator prices go to guildmates and group members who also run Forgewise (they share your auction house), and theirs fill in prices you're missing or that are older. Only trusted when two players agree or it matches your own last price." },
+        { key = "ahShare", label = "Share prices with other addon users", desc = "Your fresh Auctionator prices go to guildmates and group members who also run Forgewise (they share your auction house), and theirs fill in prices you're missing or that are older. A price from one player is used when you have none of your own; if you do, it has to be within 2x of yours (two players agreeing always counts). Settings > Auction House has a Get prices from my party button (or /fw pp)." },
         { key = "tooltipDE", perChar = true, label = "Disenchant value on tooltips", desc = "Adds the expected value of an item's disenchant materials under Auctionator's price line. Saved per character, and on by default only if this character has Enchanting." },
     } },
     { key = "gear", title = "Gear upgrades", intro = "Is this item better than what you're wearing?", options = {

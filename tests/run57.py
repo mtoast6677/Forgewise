@@ -84,7 +84,7 @@ res = L.execute(r"""return function(ns)
   -- answering someone else's request for items we scanned today
   SENT = {}
   PS:Receive(PS:EncodeRequest({ 2589, 2592, 5555 }), "GUILD", "Ana-Normal")
-  check("answer waits a random 2-12s", #LATER == 1 and LATER[1].d >= 2 and LATER[1].d <= 12)
+  check("answer waits a random 6-14s", #LATER == 1 and LATER[1].d >= 6 and LATER[1].d <= 14)
   RUNLATER(); PUMP(3)
   local ans
   for _, m in ipairs(SENT) do if m.ch == "GUILD" and m.t:sub(1,1) == "P" then ans = m.t end end
