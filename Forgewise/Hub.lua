@@ -403,13 +403,16 @@ PAGES = {
               local partyBtn = { "Get prices from my party", function()
                   local n, why = ns.PriceShare:PullParty()
                   if n > 0 then
-                      ns:Print("Asked your group for " .. n .. " prices. Answers arrive over the next ~20 seconds.")
-                      C_Timer.After(25, function()
+                      local pl0 = ns.PriceShare.pulling or {}
+                      local wait = 25 + ((pl0.paced and (pl0.parts or 1) > 1) and ((pl0.parts - 1) * ns.PriceShare.OLD_GAP) or 0)
+                      ns:Print("Asked your group for " .. n .. " prices. Answers arrive over the next " ..
+                          (wait > 60 and (math.ceil(wait / 60) .. " minutes (someone in your group has an older version, which takes requests one at a time).") or "~20 seconds."))
+                      C_Timer.After(wait, function()
                           local pl = ns.PriceShare.pulling
                           local who = {}
                           for name in pairs(pl and pl.from or {}) do who[#who + 1] = name end
                           ns:Print(pl and pl.got > 0 and ("Got " .. pl.got .. " prices from " .. table.concat(who, ", ") .. ".")
-                              or "No prices came back. Whoever scanned needs Forgewise 1.0.53 or newer (older versions only share items their own recipes use), Price sharing turned on, and a scan from today or yesterday.")
+                              or "No prices came back. Whoever scanned needs Price sharing turned on and a scan from today or yesterday (versions before 1.0.53: from today, and only items their own recipes use).")
                           Hub:Render()
                       end)
                   elseif why == "nogroup" then ns:Print("You're not in a group.")

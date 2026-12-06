@@ -40,6 +40,7 @@ local function store()
     return ns.db.ahShare[m]
 end
 PS.stats = { sent = 0, received = 0, peers = {} }
+PS.OLD_GAP = 45            -- seconds between request parts for versions before 1.0.53
 
 ---------------------------------------------------------------------------
 -- Last refreshed: when prices last changed, per market (saved across sessions)
@@ -422,8 +423,12 @@ function PS:Pull(manual)
     PS.lastPull = now
     PS:Touch("pull")
     PS.pulling = { at = now, got = 0, from = {}, asked = #ids }
-    for _, chat in ipairs(chats) do
-        for _, text in ipairs(PS:EncodeRequests(ids)) do enqueue(text, chat) end
+    -- extra parts 45s apart: versions before 1.0.53 take one request message at a time
+    for i, text in ipairs(PS:EncodeRequests(ids)) do
+        for _, chat in ipairs(chats) do
+            if i == 1 then enqueue(text, chat)
+            else C_Timer.After((i - 1) * PS.OLD_GAP, function() enqueue(text, chat) end) end
+        end
     end
     return #ids
 end
@@ -443,9 +448,37 @@ function PS:PullParty()
     PS.lastPartyPull, PS.lastPull = now, now
     PS:Touch("pull")
     PS.pulling = { at = now, got = 0, from = {}, asked = #ids, party = true }
-    for _, text in ipairs(PS:EncodeRequests(ids)) do enqueue(text, chat) end
+    -- Versions before 1.0.53 take one request message at a time (and then wait 30s),
+    -- so with anyone older (or not heard from yet) in the group the parts go out 45s
+    -- apart. Newer versions merge the parts either way.
+    local parts = PS:EncodeRequests(ids)
+    local paced = PS:GroupHasOld()
+    for i, text in ipairs(parts) do
+        if i == 1 or not paced then enqueue(text, chat)
+        else C_Timer.After((i - 1) * PS.OLD_GAP, function() if IsInGroup and IsInGroup() then enqueue(text, chat) end end) end
+    end
+    PS.pulling.parts, PS.pulling.paced = #parts, paced
     if ns.Peers and ns.Peers.Check then pcall(ns.Peers.Check, ns.Peers, false) end   -- learn who in the group has Forgewise
     return #ids
+end
+
+-- Anyone in your group on a version before 1.0.53, or who hasn't said which version yet?
+function PS:GroupHasOld()
+    if not (IsInGroup and IsInGroup()) then return false end
+    local db = ns.Peers and ns.Peers:DB() or {}
+    local raid = IsInRaid and IsInRaid()
+    local n = (GetNumGroupMembers and GetNumGroupMembers()) or 0
+    local me = UnitName("player")
+    local any = false
+    for i = 1, raid and n or math.max(0, n - 1) do
+        local ok, name = pcall(UnitName, (raid and "raid" or "party") .. i)
+        if ok and name and not (issecretvalue and issecretvalue(name)) and name ~= me then
+            any = true
+            local e = db[name]
+            if not e or not e.v or (ns.Peers and ns.Peers:Compare(e.v, "1.0.53") < 0) then return true end
+        end
+    end
+    return not any   -- can't read the group: play it safe
 end
 
 -- Your Auctionator prices (seen today or yesterday) for these items: { [id] = { price, ageDays } }
