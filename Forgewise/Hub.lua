@@ -160,7 +160,10 @@ PAGES = {
                   return items
               end
               items[#items + 1] = { t = "searchbox", hint = "Search players", qkey = "lootPlayerQuery", noSort = true }
-              local rows = R:LootPlayers(Hub.lootPlayerQuery)
+              local favCount = #R:LootPlayers(nil, true)
+              items[#items + 1] = { t = "segtabs", key = "lootPlayerShow", tabs = { { "all", "Everyone" }, { "favs", "Favorites (" .. favCount .. ")" } } }
+              local onlyFavs = Hub.lootPlayerShow == "favs"
+              local rows = R:LootPlayers(Hub.lootPlayerQuery, onlyFavs)
               local total = 0
               for _, r in ipairs(rows) do total = total + r.value end
               items[#items + 1] = { t = "lphead", count = #rows, total = total }
@@ -168,11 +171,13 @@ PAGES = {
                   if i > 200 then break end
                   items[#items + 1] = { t = "lprow", r = r, rank = i }
               end
-              if #rows == 0 then
+              if #rows == 0 and onlyFavs and (Hub.lootPlayerQuery or "") == "" then
+                  items[#items + 1] = { t = "text", text = "No favorites yet. Click the star next to a player to add them." }
+              elseif #rows == 0 then
                   items[#items + 1] = { t = "text", text = (Hub.lootPlayerQuery or "") ~= "" and ("Nobody matches \"" .. Hub.lootPlayerQuery .. "\".")
                       or "No loot recorded yet. Everyone's loot in your groups is added up as it drops (from 1.0.35 on)." }
               end
-              items[#items + 1] = { t = "text", text = "Everything each player looted while grouped with you, across all your characters. Items count at the higher of vendor price and AH value. Hover a player for their best drops." }
+              items[#items + 1] = { t = "text", text = "Everything each player looted while grouped with you, across all your characters. Items count at the higher of vendor price and AH value. Hover a player for their best drops. Click the star to make someone a favorite (favorites are listed first); the x on the right takes a player off the list." }
               return items
           end
           local LL = ns.LootLog
@@ -1708,13 +1713,15 @@ function B.charrow(parent, it)
 end
 
 local LP_X = { 30, 330, 400, 450, 540 } -- name, looted, items, runs, last
+-- right edges of the number columns, measured from the row's right side (room for the x)
+local LP_R = { nil, -244, -186, -136, -26 }
 function B.lphead(parent, it)
     local w = acquire("lphead", function()
         local f = CreateFrame("Frame", nil, parent)
         f.c = {}
         for i, lbl in ipairs({ "Player", "Looted", "Items", "Runs", "Last seen" }) do
             local t = Th:Text(f, 10, "muted", i == 1 and "LEFT" or "RIGHT")
-            if i == 1 then t:SetPoint("LEFT", LP_X[1], 0) else t:SetPoint("RIGHT", f, "LEFT", LP_X[i] + 40, 0) end
+            if i == 1 then t:SetPoint("LEFT", LP_X[1], 0) else t:SetPoint("RIGHT", f, "RIGHT", LP_R[i], 0) end
             t:SetText(lbl)
             f.c[i] = t
         end
@@ -1731,12 +1738,32 @@ function B.lprow(parent, it)
         local f = CreateFrame("Frame", nil, parent)
         f.hl = Th:Hover(f)
         f:EnableMouse(true)
-        f.rank = Th:Text(f, 10, "muted", "RIGHT"); f.rank:SetPoint("RIGHT", f, "LEFT", LP_X[1] - 6, 0)
+        f.rank = Th:Text(f, 10, "muted", "RIGHT"); f.rank:SetPoint("RIGHT", f, "LEFT", LP_X[1] - 18, 0)
+        -- favorite star
+        f.star = CreateFrame("Button", nil, f); f.star:SetSize(14, 14); f.star:SetPoint("RIGHT", f, "LEFT", LP_X[1] - 2, 0)
+        f.star.t = Th:Text(f.star, 13, "muted", "CENTER"); f.star.t:SetAllPoints()
+        f.star:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(self.on and "Remove from favorites" or "Add to favorites")
+            GameTooltip:Show()
+        end)
+        f.star:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        -- remove
+        f.del = CreateFrame("Button", nil, f); f.del:SetSize(16, 16); f.del:SetPoint("RIGHT", f, "RIGHT", -4, 0)
+        f.del.t = Th:Text(f.del, 12, "muted", "CENTER"); f.del.t:SetAllPoints(); f.del.t:SetText("x")
+        f.del:SetScript("OnEnter", function(self)
+            self.t:SetTextColor(0.9, 0.35, 0.35)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText("Remove from this list")
+            GameTooltip:AddLine("Clears the loot history kept for this player. Their roll luck stays. They come back if you loot with them again.", 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        f.del:SetScript("OnLeave", function(self) Th:Style(self.t, nil, "muted"); GameTooltip:Hide() end)
         f.c = {}
         for i = 1, 5 do
             local t = Th:Text(f, 11, i == 5 and "muted" or "text", i == 1 and "LEFT" or "RIGHT")
-            if i == 1 then t:SetPoint("LEFT", LP_X[1], 0); t:SetWidth(260); t:SetWordWrap(false)
-            else t:SetPoint("RIGHT", f, "LEFT", LP_X[i] + 40, 0) end
+            if i == 1 then t:SetPoint("LEFT", LP_X[1], 0); t:SetPoint("RIGHT", f, "RIGHT", LP_R[2] - 80, 0); t:SetWordWrap(false)
+            else t:SetPoint("RIGHT", f, "RIGHT", LP_R[i], 0) end
             f.c[i] = t
         end
         return f
@@ -1745,6 +1772,19 @@ function B.lprow(parent, it)
     local r = it.r
     local me = r.name == (UnitName and UnitName("player"))
     w.rank:SetText(it.rank .. ".")
+    w.star.on = r.fav
+    w.star.t:SetText(r.fav and "|cffffd100*|r" or "|cff555555*|r")
+    w.star:SetScript("OnClick", function()
+        ns.Rolls:ToggleFavorite(r.name)
+        Hub:Render()
+    end)
+    w.del:SetScript("OnClick", function()
+        local function forget() ns.Rolls:ForgetLoot(r.name); Hub:Render() end
+        if ns.LuckMeter and ns.LuckMeter.Confirm then
+            ns.LuckMeter:Confirm(("Take |cffffffff%s|r off the list?\nClears the %s of loot history kept for them. Their roll luck stays."):format(r.name, gold(r.value)),
+                { { "Remove", forget }, { "Cancel" } }, _G.WoWForDummiesHub)
+        else forget() end
+    end)
     w.c[1]:SetText(r.name .. (me and " |cff999999(you)|r" or "")); w.c[1]:SetTextColor(classColor(r.class))
     w.c[2]:SetText(gold(r.value)); w.c[2]:SetTextColor(Th:Color("accentHi"))
     w.c[3]:SetText(tostring(r.items)); w.c[4]:SetText(tostring(math.max(1, r.runs or 0)))

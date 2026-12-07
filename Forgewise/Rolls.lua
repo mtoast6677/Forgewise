@@ -145,17 +145,46 @@ function R:SessionLabel()
     return d.name and ("since " .. d.name) or "this session"
 end
 
--- Everyone whose loot you've seen (all characters), most loot value first.
-function R:LootPlayers(query)
+-- Favorite players (account-wide): listed first in Loot > Players.
+local function favs() db(); ns.db.rolls.lootFavs = ns.db.rolls.lootFavs or {}; return ns.db.rolls.lootFavs end
+function R:IsFavorite(name) return name and favs()[name] == true or false end
+function R:ToggleFavorite(name)
+    if not name then return end
+    local f = favs()
+    f[name] = (not f[name]) or nil
+    R:Changed()
+    return f[name] == true
+end
+
+-- Take a player off the Loot > Players list: clears the loot history you kept for them
+-- (all characters). Their roll luck stays. If you loot with them again they come back.
+function R:ForgetLoot(name)
+    local st = name and R:Scope("lifetime")[name]
+    if not st then return false end
+    st.lootValue, st.lootVendor, st.lootItems = nil, nil, nil
+    st.lootFirst, st.lootLast, st.lootRuns, st.lootRun, st.best = nil, nil, nil, nil, nil
+    favs()[name] = nil
+    R:Changed()
+    return true
+end
+
+-- Everyone whose loot you've seen (all characters): favorites first, then most loot value.
+-- onlyFavs: just your favorites.
+function R:LootPlayers(query, onlyFavs)
     local out = {}
     query = query and query:lower() or ""
+    local f = favs()
     for name, st in pairs(R:Scope("lifetime")) do
-        if (st.lootValue or 0) > 0 and (query == "" or name:lower():find(query, 1, true)) then
-            out[#out + 1] = { name = name, class = st.class, value = st.lootValue, items = st.lootItems or 0,
-                runs = st.lootRuns or 0, first = st.lootFirst, last = st.lootLast, best = st.best }
+        if (st.lootValue or 0) > 0 and (query == "" or name:lower():find(query, 1, true)) and (not onlyFavs or f[name]) then
+            out[#out + 1] = { name = name, class = st.class, value = st.lootValue, vendor = st.lootVendor or 0,
+                items = st.lootItems or 0, runs = st.lootRuns or 0, first = st.lootFirst, last = st.lootLast,
+                best = st.best, fav = f[name] == true }
         end
     end
-    table.sort(out, function(a, b) return a.value > b.value end)
+    table.sort(out, function(a, b)
+        if a.fav ~= b.fav then return a.fav end
+        return a.value > b.value
+    end)
     return out
 end
 
