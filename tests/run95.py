@@ -1,4 +1,4 @@
-# 1.0.56: Loot > Players — favorite players (listed first, Favorites filter) and remove a player
+# 1.0.56/57: Loot > Players — favorites, remove a player, Guild tab with the whole roster
 import lupa
 src=open('run65.py').read()
 head=src.split('res = L.execute')[0]
@@ -45,6 +45,29 @@ res = L.execute(r"""return function(ns)
   Hub.lootPlayerShow = "favs"; Hub:Render()
   check("favorites view renders", true)
   Hub.lootPlayerShow = "all"; Hub:Render()
+  -- guild: roster members you've looted with, plus the rest with no loot yet
+  IsInGuild = function() return true end
+  local ROSTER = { { "Frank Tuddrussel-Forever", "MAGE" }, { "Gus Ironhide-Forever", "WARRIOR" } }
+  GetNumGuildMembers = function() return #ROSTER end
+  GetGuildRosterInfo = function(i) local r = ROSTER[i]; return r[1], "Member", 1, 60, "Mage", "Zone", "", "", true, 0, r[2] end
+  FIRE("GUILD_ROSTER_UPDATE")
+  local g = R:LootPlayers(nil, "guild")
+  check("guild tab: roster with realm stripped (" .. #g .. ")", #g == 2 and g[1].name == "Frank Tuddrussel" and g[1].guild)
+  check("guildie with no loot listed after", g[2].name == "Gus Ironhide" and g[2].none and g[2].class == "WARRIOR")
+  check("not-guild players left out", (function() for _, r in ipairs(g) do if r.name == "Ada Brightwater" then return false end end return true end)())
+  local all = R:LootPlayers()
+  local fr; for _, r in ipairs(all) do if r.name == "Frank Tuddrussel" then fr = r end end
+  check("guild members marked in All players", fr and fr.guild)
+  check("All players doesn't list roster members without loot", #all == 2)
+  Hub.lootPlayerShow = "guild"; Hub:Render()
+  check("guild view renders", true)
+  local g2 = R:LootPlayers("gus", "guild")
+  check("search works in the guild tab", #g2 == 1)
+  IsInGuild = function() return false end
+  FIRE("GUILD_ROSTER_UPDATE")
+  check("left guild: no guild rows", #R:LootPlayers(nil, "guild") == 0)
+  Hub:Render()
+  check("guild tab falls back when not in a guild", true)
   return table.concat(out, "\n")
 end""")(ns)
 print(res)

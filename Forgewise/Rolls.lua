@@ -168,22 +168,70 @@ function R:ForgetLoot(name)
     return true
 end
 
+-- Your guild's roster: { [name] = classFile }, refreshed when the game sends it.
+local guild, guildAt = {}, 0
+local function stripRealm(n) return n and (n:gsub("%-[^%-]*$", "")) end
+function R:ReadGuild()
+    if not (IsInGuild and IsInGuild()) then guild = {}; return guild end
+    local n = (GetNumGuildMembers and GetNumGuildMembers()) or 0
+    if n == 0 then return guild end
+    local t = {}
+    for i = 1, n do
+        local ok, name, _, _, _, _, _, _, _, _, _, classFile = pcall(GetGuildRosterInfo, i)
+        if ok and name and not (issecretvalue and issecretvalue(name)) then t[stripRealm(name)] = classFile or true end
+    end
+    guild, guildAt = t, time()
+    return guild
+end
+function R:GuildMembers()
+    if not (IsInGuild and IsInGuild()) then return {} end
+    if not next(guild) then R:ReadGuild() end
+    return guild
+end
+function R:RequestGuild()
+    if not (IsInGuild and IsInGuild()) then return end
+    if time() - guildAt < 20 then return end
+    if C_GuildInfo and C_GuildInfo.GuildRoster then pcall(C_GuildInfo.GuildRoster)
+    elseif GuildRoster then pcall(GuildRoster) end
+end
+ns:On("GUILD_ROSTER_UPDATE", function()
+    R:ReadGuild()
+    local H = ns.Hub
+    if H and H.IsShown and H:IsShown() and H:Current() == "loot" and H.lootTab == "players" and H.lootPlayerShow == "guild" then pcall(H.Render, H) end
+end)
+
 -- Everyone whose loot you've seen (all characters): favorites first, then most loot value.
--- onlyFavs: just your favorites.
-function R:LootPlayers(query, onlyFavs)
+-- show: nil/"all", "favs" (just favorites), "guild" (your guild: everyone on the roster,
+-- including people you haven't looted with yet). true = "favs" (older callers).
+function R:LootPlayers(query, show)
+    if show == true then show = "favs" end
     local out = {}
     query = query and query:lower() or ""
     local f = favs()
+    local g = R:GuildMembers()
+    local seen = {}
+    local function want(name) return query == "" or name:lower():find(query, 1, true) end
     for name, st in pairs(R:Scope("lifetime")) do
-        if (st.lootValue or 0) > 0 and (query == "" or name:lower():find(query, 1, true)) and (not onlyFavs or f[name]) then
+        if (st.lootValue or 0) > 0 and want(name) and (show ~= "favs" or f[name]) and (show ~= "guild" or g[name]) then
+            seen[name] = true
             out[#out + 1] = { name = name, class = st.class, value = st.lootValue, vendor = st.lootVendor or 0,
                 items = st.lootItems or 0, runs = st.lootRuns or 0, first = st.lootFirst, last = st.lootLast,
-                best = st.best, fav = f[name] == true }
+                best = st.best, fav = f[name] == true, guild = g[name] ~= nil }
+        end
+    end
+    if show == "guild" then
+        local me = UnitName and UnitName("player")
+        for name, class in pairs(g) do
+            if not seen[name] and want(name) then
+                out[#out + 1] = { name = name, class = type(class) == "string" and class or nil, value = 0, vendor = 0,
+                    items = 0, runs = 0, fav = f[name] == true, guild = true, none = true, me = name == me }
+            end
         end
     end
     table.sort(out, function(a, b)
         if a.fav ~= b.fav then return a.fav end
-        return a.value > b.value
+        if a.value ~= b.value then return a.value > b.value end
+        return a.name < b.name
     end)
     return out
 end

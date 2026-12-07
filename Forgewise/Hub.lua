@@ -160,10 +160,19 @@ PAGES = {
                   return items
               end
               items[#items + 1] = { t = "searchbox", hint = "Search players", qkey = "lootPlayerQuery", noSort = true }
-              local favCount = #R:LootPlayers(nil, true)
-              items[#items + 1] = { t = "segtabs", key = "lootPlayerShow", tabs = { { "all", "Everyone" }, { "favs", "Favorites (" .. favCount .. ")" } } }
-              local onlyFavs = Hub.lootPlayerShow == "favs"
-              local rows = R:LootPlayers(Hub.lootPlayerQuery, onlyFavs)
+              R:RequestGuild()
+              local inGuild = IsInGuild and IsInGuild()
+              local show = Hub.lootPlayerShow or "all"
+              if show == "guild" and not inGuild then show = "all" end
+              local ptabs = { { "all", "All players" }, { "favs", "Favorites (" .. #R:LootPlayers(nil, "favs") .. ")" } }
+              if inGuild then
+                  local gn = 0
+                  for _ in pairs(R:GuildMembers()) do gn = gn + 1 end
+                  ptabs[#ptabs + 1] = { "guild", "Guild (" .. gn .. ")" }
+              end
+              items[#items + 1] = { t = "segtabs", key = "lootPlayerShow", tabs = ptabs }
+              local onlyFavs = show == "favs"
+              local rows = R:LootPlayers(Hub.lootPlayerQuery, show)
               local total = 0
               for _, r in ipairs(rows) do total = total + r.value end
               items[#items + 1] = { t = "lphead", count = #rows, total = total }
@@ -171,13 +180,15 @@ PAGES = {
                   if i > 200 then break end
                   items[#items + 1] = { t = "lprow", r = r, rank = i }
               end
-              if #rows == 0 and onlyFavs and (Hub.lootPlayerQuery or "") == "" then
+              if #rows == 0 and show == "guild" and (Hub.lootPlayerQuery or "") == "" then
+                  items[#items + 1] = { t = "text", text = "Loading your guild roster..." }
+              elseif #rows == 0 and onlyFavs and (Hub.lootPlayerQuery or "") == "" then
                   items[#items + 1] = { t = "text", text = "No favorites yet. Click the star next to a player to add them." }
               elseif #rows == 0 then
                   items[#items + 1] = { t = "text", text = (Hub.lootPlayerQuery or "") ~= "" and ("Nobody matches \"" .. Hub.lootPlayerQuery .. "\".")
                       or "No loot recorded yet. Everyone's loot in your groups is added up as it drops (from 1.0.35 on)." }
               end
-              items[#items + 1] = { t = "text", text = "Everything each player looted while grouped with you, across all your characters. Items count at the higher of vendor price and AH value. Hover a player for their best drops. Click the star to make someone a favorite (favorites are listed first); the x on the right takes a player off the list." }
+              items[#items + 1] = { t = "text", text = "Everything each player looted while grouped with you, across all your characters. Items count at the higher of vendor price and AH value. Hover a player for their best drops. Click the star to make someone a favorite (favorites are listed first); the x on the right takes a player off the list. Guild shows everyone in your guild, including people you haven't looted with yet." }
               return items
           end
           local LL = ns.LootLog
@@ -1725,12 +1736,16 @@ function B.lphead(parent, it)
             t:SetText(lbl)
             f.c[i] = t
         end
-        f.sum = Th:Text(f, 10, "dim", "LEFT"); f.sum:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 6, 2)
+        f.sum = Th:Text(f, 10, "dim", "LEFT"); f.sum:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -2)
         return f
     end)
     w:SetParent(parent)
     w.sum:SetText(("%d player%s · %s looted in all"):format(it.count, it.count == 1 and "" or "s", gold(it.total)))
-    return w, 30
+    for i = 1, 5 do
+        local t = w.c[i]; t:ClearAllPoints()
+        if i == 1 then t:SetPoint("BOTTOMLEFT", w, "BOTTOMLEFT", LP_X[1], 2) else t:SetPoint("BOTTOMRIGHT", w, "BOTTOMRIGHT", LP_R[i], 2) end
+    end
+    return w, 34
 end
 
 function B.lprow(parent, it)
@@ -1785,10 +1800,16 @@ function B.lprow(parent, it)
                 { { "Remove", forget }, { "Cancel" } }, _G.WoWForDummiesHub)
         else forget() end
     end)
-    w.c[1]:SetText(r.name .. (me and " |cff999999(you)|r" or "")); w.c[1]:SetTextColor(classColor(r.class))
-    w.c[2]:SetText(gold(r.value)); w.c[2]:SetTextColor(Th:Color("accentHi"))
-    w.c[3]:SetText(tostring(r.items)); w.c[4]:SetText(tostring(math.max(1, r.runs or 0)))
-    w.c[5]:SetText(r.last and ago(r.last) or "")
+    w.c[1]:SetText(r.name .. (me and " |cff999999(you)|r" or "") .. ((r.guild and Hub.lootPlayerShow ~= "guild") and " |cff40ff40<guild>|r" or ""))
+    w.c[1]:SetTextColor(classColor(r.class))
+    if r.none then
+        w.c[2]:SetText("|cff666666no loot yet|r"); w.c[3]:SetText(""); w.c[4]:SetText(""); w.c[5]:SetText("")
+    else
+        w.c[2]:SetText(gold(r.value)); w.c[2]:SetTextColor(Th:Color("accentHi"))
+        w.c[3]:SetText(tostring(r.items)); w.c[4]:SetText(tostring(math.max(1, r.runs or 0)))
+        w.c[5]:SetText(r.last and ago(r.last) or "")
+    end
+    w.del:SetShown(not r.none)
     w:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(r.name)
