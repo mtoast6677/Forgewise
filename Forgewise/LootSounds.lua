@@ -166,11 +166,12 @@ end
 function LS:Fire(action, link, why, value, extra, test)
     local alert = LS:AlertOf(action, why)
     local DS = ns.DropStyles
-    local styled = DS and DS:Config(nil, alert)
+    local src = DS and DS:Source(alert) or alert   -- "Also use this alert for": play another alert's look
+    local styled = DS and DS:Config(nil, src)
     local tag = test and " |cff999999(test)|r" or ""
     -- your own sound on the built-in animation
     local sound
-    if styled and styled.anim == "standard" and alert ~= "valuable" then sound, styled = styled.sound, nil end
+    if styled and styled.anim == "standard" and src ~= "valuable" then sound, styled = styled.sound, nil end
     if styled then
         local title = (why == "list" and "Wanted drop!") or (why == "upgrade" and "Upgrade!")
             or (alert == "valuable" and "Valuable drop!") or (alert == "tier1" and "Tier 1 drop!")
@@ -178,15 +179,17 @@ function LS:Fire(action, link, why, value, extra, test)
         local detail = link
         if value and value > 0 then detail = detail .. "  ·  ~" .. ns:Money(value, true) end
         if extra then detail = detail .. "  ·  |cff59ff73" .. extra .. "|r" end
-        DS:Play(link, title .. tag, detail, nil, alert)
-    elseif alert == "tier1" then
+        DS:Play(link, title .. tag, detail, nil, src)
+    elseif src == "tier1" then
         if ns.settings.dropSounds ~= false then
             if sound and LS:Preview(sound, true) ~= "missing" then LS.lastJackpotKey = sound   -- the hit lands with this sound
             else LS:PlayJackpotSound() end
         end
-        LS:Jackpot(link, why, value, extra)
+        local banner = (alert ~= "tier1") and ((why == "list" and "WANTED DROP") or (why == "upgrade" and "UPGRADE")
+            or (alert == "valuable" and "VALUABLE DROP") or (alert == "rare" and "RARE DROP") or "EPIC DROP") or nil
+        LS:Jackpot(link, why, value, extra, banner)
     else
-        local tier = alert == "rare" and "rare" or "epic"
+        local tier = src == "rare" and "rare" or "epic"
         if ns.settings.dropSounds ~= false then
             if not (sound and LS:Preview(sound, true) ~= "missing") then LS:Play(tier) end
         end
@@ -365,7 +368,7 @@ function LS:EndJackpot(fade)
 end
 
 -- The full show. why/value only change the line under the name.
-function LS:Jackpot(link, why, value, extra)
+function LS:Jackpot(link, why, value, extra, banner)
     local FX = ns.FX
     if not FX or not link then return end
     if why == nil then local _, w, v = LS:IsTier1(link); why, value = w, v end
@@ -379,10 +382,12 @@ function LS:Jackpot(link, why, value, extra)
     f.icon:SetTexture((info and info.icon) or (itemID and C_Item.GetItemIconByID and C_Item.GetItemIconByID(itemID)) or 134400)
     local qc = { 0.64, 0.21, 0.93 }
     if f.iconFrame.SetBackdropBorderColor then f.iconFrame:SetBackdropBorderColor(qc[1], qc[2], qc[3], 1) end
-    f.banner:SetText("|cffffd257T I E R   1   D R O P|r")
+    f.banner:SetText("|cffffd257" .. ((banner or "TIER 1 DROP"):gsub("(.)", "%1 "):gsub(" $", "")) .. "|r")
     f.name:SetText(link)
     local bits = {}
     if why == "bis" then bits[#bits + 1] = "Pre-raid best in slot" end
+    if why == "mount" then bits[#bits + 1] = "Mount!" end
+    if why == "legendary" then bits[#bits + 1] = "Legendary" end
     if why == "list" then bits[#bits + 1] = "On your loot filter" end
     if why == "upgrade" then bits[#bits + 1] = "Big upgrade: " .. (extra or "for your spec") end
     if value and value > 0 and why ~= "upgrade" then bits[#bits + 1] = "~" .. ns:Money(value, true) .. " at the AH" end

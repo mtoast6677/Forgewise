@@ -521,13 +521,37 @@ PAGES = {
               local items = { { t = "segtabs", key = "lootSoundsTab", tabs = { { "basic", "Sounds & styles" }, { "advanced", "Advanced: build your own" } } } }
               local alert = DS.Editing()
               local A = DS.ALERT[alert]
+              local linkedTo = DS:LinkOf(alert)
               -- 1. which alert
               items[#items + 1] = { t = "header", text = "1. Alert to change" }
               local aopts = {}
               for _, a in ipairs(DS.ALERTS) do aopts[#aopts + 1] = { a.key, a.label, a.desc .. " Now: " .. DS:Label(a.key) .. "." } end
               items[#items + 1] = { t = "choice", key = "editAlert", label = "Changing", options = aopts }
+              if linkedTo then
+                  local L = DS.ALERT[linkedTo]
+                  items[#items + 1] = { t = "text", text = A.label .. " uses the same alert as " .. Th.AC() .. L.label:lower() .. "|r." }
+                  items[#items + 1] = { t = "actions", buttons = {
+                      { "Edit " .. L.label:lower(), function() ns.settings.editAlert = linkedTo; Hub:Applied("editAlert"); Hub:Render() end, true },
+                      { "Give it its own style", function() DS:SetLink(alert, nil); Hub:Render() end },
+                  } }
+                  return items
+              end
               items[#items + 1] = { t = "text", text = A.label .. " now uses " .. Th.AC() .. DS:Label(alert) .. "|r." ..
                   (DS:StyleKey(alert) == "custom" and " The settings below are yours." or " Change anything below to make your own version of it.") }
+              -- also use it for other alerts
+              local function linkRows()
+                  local rows = {}
+                  rows[#rows + 1] = { t = "header", text = "Also use this alert for" }
+                  rows[#rows + 1] = { t = "text", text = "Ticked alerts play exactly this " .. A.label:lower() .. " alert (same sound and animation), and follow any change you make here." }
+                  for _, b in ipairs(DS.ALERTS) do
+                      if b.key ~= alert then
+                          rows[#rows + 1] = { t = "check", opt = { key = "styleLink", label = b.label, desc = b.desc,
+                              get = function() return DS:LinkOf(b.key) == alert end,
+                              set = function(on) DS:SetLink(b.key, on and alert or nil) end } }
+                      end
+                  end
+                  return rows
+              end
               -- 2. start from a copy
               items[#items + 1] = { t = "header", text = "2. Start from a copy (optional)" }
               items[#items + 1] = { t = "text", text = "Copies a style's sound and effects into the settings below as a starting point. Your " .. A.label:lower() .. " then uses your copy." }
@@ -554,6 +578,7 @@ PAGES = {
                       btns[#btns + 1] = { "Back to standard", function() DS:Pick("standard", alert); Hub:Render() end }
                   end
                   items[#items + 1] = { t = "actions", buttons = btns }
+                  for _, r in ipairs(linkRows()) do items[#items + 1] = r end
                   return items
               end
               if alert ~= "valuable" then
@@ -580,6 +605,7 @@ PAGES = {
                   btns[#btns + 1] = { "Back to standard", function() DS:Pick("standard", alert); Hub:Render() end }
               end
               items[#items + 1] = { t = "actions", buttons = btns }
+              for _, r in ipairs(linkRows()) do items[#items + 1] = r end
               return items
           end
           local items = {
@@ -848,7 +874,9 @@ function B.check(parent, it)
     w:SetParent(parent)
     w.opt, w.theme = o, it.theme
     -- hub-only options default to their own default when unset
-    if o.default == false then
+    if o.get then   -- computed option
+        w.getter, w.setter = o.get, function(on) o.set(on); ns.settingsVersion = (ns.settingsVersion or 0) + 1 end
+    elseif o.default == false then
         w.getter = function() return ns.settings[o.key] == true end
         w.setter = function(on) ns.settings[o.key] = on; ns.settingsVersion = (ns.settingsVersion or 0) + 1 end
     else

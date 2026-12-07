@@ -70,6 +70,32 @@ function DS:StandardCfg(alert)
 end
 
 local function customs() ns.settings.customStyles = ns.settings.customStyles or {}; return ns.settings.customStyles end
+
+-- "Also use this alert for": an alert can play another alert exactly (styleLink[alert] = source).
+local function links() ns.settings.styleLink = ns.settings.styleLink or {}; return ns.settings.styleLink end
+function DS:LinkOf(alert) local l = links()[alert]; return DS.ALERT[l] and l ~= alert and l or nil end
+function DS:SetLink(alert, source)
+    if not DS.ALERT[alert] then return end
+    if source == alert or (source and not DS.ALERT[source]) then source = nil end
+    -- no loops: the source must not (in the end) point back here
+    if source and DS:Source(source) == alert then
+        for a, s2 in pairs(links()) do if s2 == alert then links()[a] = source end end
+    end
+    links()[alert] = source
+    -- anything that followed this alert now follows its new source too
+    if source then for a, s2 in pairs(links()) do if s2 == alert then links()[a] = source end end end
+end
+-- The alert whose look this one plays (itself, unless linked)
+function DS:Source(alert)
+    local seen, a = {}, alert
+    for _ = 1, 5 do
+        local nxt = DS:LinkOf(a)
+        if not nxt or seen[nxt] then break end
+        seen[a] = true
+        a = nxt
+    end
+    return a
+end
 local function editing() local a = ns.settings.editAlert; return DS.ALERT[a] and a or "valuable" end
 DS.Editing = editing
 
@@ -85,6 +111,8 @@ end
 
 -- A style's name, for labels
 function DS:Label(alert)
+    local src = DS:Source(alert)
+    if src ~= alert then return "Same as " .. DS.ALERT[src].label:lower() end
     local k = DS:StyleKey(alert)
     if k == "custom" then return "Custom" end
     if k == "standard" then return "Standard" end

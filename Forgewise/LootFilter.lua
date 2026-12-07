@@ -71,6 +71,16 @@ local function ahValue(itemID, info)
 end
 LF.Value = ahValue
 
+-- A mount item (reins, whistle...)? Uses the mount journal when the client has it.
+function LF:IsMount(itemID, info)
+    if C_MountJournal and C_MountJournal.GetMountFromItem then
+        local ok, mountID = pcall(C_MountJournal.GetMountFromItem, itemID)
+        if ok and mountID and not (issecretvalue and issecretvalue(mountID)) then return true end
+    end
+    info = info or ns:ItemInfo(itemID)
+    return info ~= nil and info.classID == 15 and info.subClassID == 5   -- Miscellaneous > Mount
+end
+
 local function passes(value, min) return (min or 0) <= 0 or (value and value >= min) end
 
 -- What should this drop do? action ("tier1" | "epic" | "rare" | nil), reason, value, pending, detail.
@@ -97,6 +107,9 @@ function LF:Classify(link)
             if pct >= (G("upgradeMinPct") or 0.03) then return "epic", "upgrade", value, nil, label end
         end
     end
+    -- mounts (any bind, e.g. Deathcharger's Reins) and legendary items: tier 1
+    if q >= 5 and G("t1Legendary") ~= false then return "tier1", "legendary", value end
+    if q >= 3 and G("t1Mounts") ~= false and LF:IsMount(itemID, info) then return "tier1", "mount", value end
     if G("jackpotFx") ~= false and ns.LootSounds and ns.LootSounds.IsTier1 then
         local t1, why, v = ns.LootSounds:IsTier1(link, G("jackpotMin"))
         if t1 then return "tier1", why, v or value end
@@ -171,7 +184,7 @@ end
 
 -- The value a rule uses right now (preset first, then your settings, then defaults).
 local DEFAULTS = { dropUpgrades = true, bigUpgradeTier1 = true, bigUpgradePct = 0.20, upgradeMinPct = 0.03,
-    dropBigValue = true, dropBigValueMin = 500000 }
+    dropBigValue = true, dropBigValueMin = 500000, t1Mounts = true, t1Legendary = true }
 function LF:Get(key)
     local p = LF:PresetValues()
     if p and p[key] ~= nil then return p[key] end
@@ -247,6 +260,8 @@ local RULES = {
       values = { 0, 10000, 30000, 50000, 100000, 200000, 500000, 1000000 } },
     { on = "dropSoundEpic", min = "dropEpicMin", label = "Epic (purple) Bind on Equip", hint = "worth at least",
       values = { 0, 100000, 500000, 1000000, 2000000, 5000000 } },
+    { on = "t1Mounts", label = "Mounts (any bind, e.g. Deathcharger's Reins)", fixed = "Tier 1", free = true },
+    { on = "t1Legendary", label = "Legendary (orange) items", fixed = "Tier 1", free = true },
     { on = "jackpotFx", min = "jackpotMin", label = "Tier 1: chased BiS epics, or any BoE epic", hint = "worth",
       values = { 500000, 1000000, 2000000, 3000000, 5000000, 10000000, 20000000 } },
     { on = "dropBigValue", min = "dropBigValueMin", label = "Valuable drop: pets, rare items, any quality", hint = "worth at least", free = true,
