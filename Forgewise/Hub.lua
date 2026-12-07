@@ -183,12 +183,12 @@ PAGES = {
               if #rows == 0 and show == "guild" and (Hub.lootPlayerQuery or "") == "" then
                   items[#items + 1] = { t = "text", text = "Loading your guild roster..." }
               elseif #rows == 0 and onlyFavs and (Hub.lootPlayerQuery or "") == "" then
-                  items[#items + 1] = { t = "text", text = "No favorites yet. Click the star next to a player to add them." }
+                  items[#items + 1] = { t = "text", text = "No favorites yet. Click the heart next to a player to add them." }
               elseif #rows == 0 then
                   items[#items + 1] = { t = "text", text = (Hub.lootPlayerQuery or "") ~= "" and ("Nobody matches \"" .. Hub.lootPlayerQuery .. "\".")
                       or "No loot recorded yet. Everyone's loot in your groups is added up as it drops (from 1.0.35 on)." }
               end
-              items[#items + 1] = { t = "text", text = "Everything each player looted while grouped with you, across all your characters. Items count at the higher of vendor price and AH value. Hover a player for their best drops. Click the star to make someone a favorite (favorites are listed first); the x on the right takes a player off the list. Guild shows everyone in your guild, including people you haven't looted with yet." }
+              items[#items + 1] = { t = "text", text = "Everything each player looted while grouped with you, across all your characters. Items count at the higher of vendor price and AH value. Hover a player for their best drops. Click the heart to make someone a favorite (favorites are listed first); the x on the right takes a player off the list. Guild shows everyone in your guild, including people you haven't looted with yet." }
               return items
           end
           local LL = ns.LootLog
@@ -1723,7 +1723,7 @@ function B.charrow(parent, it)
     return w, 22
 end
 
-local LP_X = { 30, 330, 400, 450, 540 } -- name, looted, items, runs, last
+local LP_X = { 42, 330, 400, 450, 540 } -- name, looted, items, runs, last
 -- right edges of the number columns, measured from the row's right side (room for the x)
 local LP_R = { nil, -244, -186, -136, -26 }
 function B.lphead(parent, it)
@@ -1753,16 +1753,26 @@ function B.lprow(parent, it)
         local f = CreateFrame("Frame", nil, parent)
         f.hl = Th:Hover(f)
         f:EnableMouse(true)
-        f.rank = Th:Text(f, 10, "muted", "RIGHT"); f.rank:SetPoint("RIGHT", f, "LEFT", LP_X[1] - 18, 0)
-        -- favorite star
-        f.star = CreateFrame("Button", nil, f); f.star:SetSize(14, 14); f.star:SetPoint("RIGHT", f, "LEFT", LP_X[1] - 2, 0)
-        f.star.t = Th:Text(f.star, 13, "muted", "CENTER"); f.star.t:SetAllPoints()
+        f.rank = Th:Text(f, 10, "muted", "RIGHT"); f.rank:SetPoint("RIGHT", f, "LEFT", LP_X[1] - 23, 0)
+        -- favorite heart: grey outline, solid red when favorited
+        f.star = CreateFrame("Button", nil, f); f.star:SetSize(18, 18); f.star:SetPoint("RIGHT", f, "LEFT", LP_X[1] - 3, 0)
+        f.star.tex = f.star:CreateTexture(nil, "ARTWORK"); f.star.tex:SetAllPoints()
+        f.star.paint = function(self, hover)
+            if self.on then
+                self.tex:SetTexture(ns.PATH .. "Media\\Heart")
+                self.tex:SetVertexColor(0.92, 0.16, 0.22, 1)
+            else
+                self.tex:SetTexture(ns.PATH .. "Media\\" .. (hover and "Heart" or "HeartOutline"))
+                if hover then self.tex:SetVertexColor(0.92, 0.16, 0.22, 0.55) else self.tex:SetVertexColor(0.75, 0.75, 0.78, 0.85) end
+            end
+        end
         f.star:SetScript("OnEnter", function(self)
+            self:paint(true)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetText(self.on and "Remove from favorites" or "Add to favorites")
             GameTooltip:Show()
         end)
-        f.star:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        f.star:SetScript("OnLeave", function(self) self:paint(false); GameTooltip:Hide() end)
         -- remove
         f.del = CreateFrame("Button", nil, f); f.del:SetSize(16, 16); f.del:SetPoint("RIGHT", f, "RIGHT", -4, 0)
         f.del.t = Th:Text(f.del, 12, "muted", "CENTER"); f.del.t:SetAllPoints(); f.del.t:SetText("x")
@@ -1788,7 +1798,7 @@ function B.lprow(parent, it)
     local me = r.name == (UnitName and UnitName("player"))
     w.rank:SetText(it.rank .. ".")
     w.star.on = r.fav
-    w.star.t:SetText(r.fav and "|cffffd100*|r" or "|cff555555*|r")
+    w.star:paint(false)
     w.star:SetScript("OnClick", function()
         ns.Rolls:ToggleFavorite(r.name)
         Hub:Render()
