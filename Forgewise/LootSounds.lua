@@ -144,27 +144,49 @@ function LS:Check(links, source, retried)
             best, bestLink, bestWhy, bestValue, bestDetail = action, link, why, value, detail
         end
     end
-    if best == "tier1" then
-        LS:PlayJackpotSound()
-        LS:Jackpot(bestLink, bestWhy, bestValue, bestDetail)
-    elseif best and ns.DropStyles and (bestWhy == "bigworth" or (ns.settings.styleAllDrops and best == "epic")) then
-        -- valuable drops (and, if you like, every big alert) in your drop style
-        local title = (bestWhy == "list" and "Wanted drop!") or (bestWhy == "upgrade" and "Upgrade!") or (bestWhy == "bigworth" and "Valuable drop!") or "Epic drop!"
-        local detail = bestLink
-        if bestValue and bestValue > 0 then detail = detail .. "  ·  ~" .. ns:Money(bestValue, true) end
-        if bestDetail then detail = detail .. "  ·  |cff59ff73" .. bestDetail .. "|r" end
-        ns.DropStyles:Play(bestLink, title, detail)
-    elseif best then
-        LS:Play(best)
-        local title = (bestWhy == "list" and "Wanted drop!") or ((bestWhy == "worth" or bestWhy == "bigworth") and "Valuable drop!") or (bestWhy == "upgrade" and "Upgrade!") or nil
-        if bestWhy == "bigworth" and bestValue and not bestDetail then bestDetail = "worth " .. ns:Money(bestValue, true) .. " on the AH" end
-        LS:Toast(best, bestLink, title, bestDetail)
+    if best then
+        LS:Fire(best, bestLink, bestWhy, bestValue, bestDetail)
     elseif pending and not retried then
         -- item data arrives a moment later the first time an item is seen
         C_Timer.After(0.4, function() LS:Check(links, source, true) end)
         return
     end
     if best and ns.settings.luckDebug then ns:Print("|cff888888[loot filter]|r", best, bestWhy, source) end
+end
+
+-- Which alert a drop is: valuable, tier1, epic or rare
+function LS:AlertOf(action, why)
+    if action == "tier1" then return "tier1" end
+    if why == "bigworth" then return "valuable" end
+    return action == "rare" and "rare" or "epic"
+end
+
+-- Play a drop's alert in the style picked for it (Settings > Loot sounds), or the
+-- standard look: tier 1 celebration, or the sound + epic/rare popup.
+function LS:Fire(action, link, why, value, extra, test)
+    local alert = LS:AlertOf(action, why)
+    local DS = ns.DropStyles
+    local styled = DS and DS:Config(nil, alert)
+    local tag = test and " |cff999999(test)|r" or ""
+    if styled then
+        local title = (why == "list" and "Wanted drop!") or (why == "upgrade" and "Upgrade!")
+            or (alert == "valuable" and "Valuable drop!") or (alert == "tier1" and "Tier 1 drop!")
+            or (alert == "rare" and "Rare drop!") or "Epic drop!"
+        local detail = link
+        if value and value > 0 then detail = detail .. "  ·  ~" .. ns:Money(value, true) end
+        if extra then detail = detail .. "  ·  |cff59ff73" .. extra .. "|r" end
+        DS:Play(link, title .. tag, detail, nil, alert)
+    elseif alert == "tier1" then
+        if ns.settings.dropSounds ~= false then LS:PlayJackpotSound() end
+        LS:Jackpot(link, why, value, extra)
+    else
+        local tier = alert == "rare" and "rare" or "epic"
+        if ns.settings.dropSounds ~= false then LS:Play(tier) end
+        local title = (why == "list" and "Wanted drop!") or ((why == "worth" or why == "bigworth") and "Valuable drop!") or (why == "upgrade" and "Upgrade!") or nil
+        if why == "bigworth" and value and not extra then extra = "worth " .. ns:Money(value, true) .. " on the AH" end
+        if test then title = (title or (tier == "epic" and "Epic drop!" or "Rare drop!")) .. tag end
+        LS:Toast(tier, link, title, extra)
+    end
 end
 
 -- Popup for the drop (same toast as streaks; the drop sound already played)
@@ -413,22 +435,25 @@ function LS:StopShow()
     LS:StopSounds()
 end
 
+-- A pretend drop of each alert, as it would look with your settings.
 function LS:Simulate(tier)
     LS:StopShow()
     if tier == "tier1" or tier == "jackpot" then return LS:TestJackpot() end
-    if tier == "valuable" and ns.DropStyles then return ns.DropStyles:Preview() end
+    if tier == "valuable" then
+        if ns.DropStyles then return ns.DropStyles:Preview() end
+        return
+    end
     tier = (tier == "rare") and "rare" or "epic"
-    if ns.settings.dropSounds ~= false then LS:Play(tier) end
-    if ns.settings.dropToast == false then
+    if ns.settings.dropToast == false and ns.settings.dropSounds ~= false and not (ns.DropStyles and ns.DropStyles:Config(nil, tier)) then
+        LS:Play(tier)
         ns:Print("Drop popup is off (Settings > Loot sounds), so the simulated drop only played its sound.")
         return
     end
-    LS:Toast(tier, LS.SIM_ITEMS[tier], (tier == "epic" and "Epic drop!" or "Rare drop!") .. " |cff999999(test)|r")
+    LS:Fire(tier, LS.SIM_ITEMS[tier], "boe", nil, nil, true)
 end
 
 -- /fw fx jackpot: a pretend drop of the most wanted world epic.
 function LS:TestJackpot()
     local link = "|cffa335ee|Hitem:20632::::::::60:::::::|h[Mindtear Band]|h|r"
-    if ns.settings.dropSounds ~= false then LS:PlayJackpotSound() end
-    LS:Jackpot(link, "bis", 5200000)
+    LS:Fire("tier1", link, "bis", 5200000)
 end

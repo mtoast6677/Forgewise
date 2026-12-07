@@ -74,7 +74,9 @@ Valuable drops (the 50g+ rule) play in a **drop style**: a sound and animation c
 - **Card Reveal:** darkened screen, rays and a slam. Like opening a card pack.
 - **Arcade:** a chiptune jingle with a light shake. **Neon Drop:** purple glow, sparks and rays with a synth hit. **Subtle:** a soft chime and glow.
 
-**Advanced: build your own** mixes the sound, colour, edge glow, shake, sparks, coin shower, light beam, rays, shockwave, popup slam, screen flash and darkening. Any change there makes it your Custom style. "Use this style for every big alert" applies it to epic drops, upgrades and wanted items too; tier 1 keeps its own show. WoW doesn't let addons move the 3D view, so the shake moves the popup and the effects layer.
+**Alert styles:** valuable drops, tier 1 drops, epic drops and rare drops each get their own style on the main Loot sounds page: any preset, **Standard** (the alert's built-in look: the tier 1 celebration, or the sound plus the epic/rare popup), or your own.
+
+**Advanced: build your own** works in steps: (1) pick the alert you're changing, (2) optionally copy a preset or the standard look as your starting point, then (3) set the sound and (4) mix the colour, edge glow, shake, sparks, coin shower, light beam, rays, shockwave, popup slam, screen flash and darkening. Each alert keeps its own custom style; **Back to standard** undoes it. WoW doesn't let addons move the 3D view, so the shake moves the popup and the effects layer.
 
 ## Celebrations
 - **Streaks:** lucky streaks get a brass fanfare, a green glow around the screen edges, a burst of sparks and golden rays spinning behind the star. Unlucky streaks get a heavy "dun, dun, DUNNN", two red heartbeat pulses, a shake and falling embers. Rarer streaks get bigger effects.

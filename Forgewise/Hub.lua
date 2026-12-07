@@ -56,8 +56,16 @@ end
 -- Push a changed setting out to every feature that reads it
 function Hub:Applied(key)
     if ns.DropStyles then
-        if key == "valuableStyle" and ns.settings.valuableStyle ~= "custom" then ns.DropStyles:Pick(ns.settings.valuableStyle) end
-        ns.DropStyles:Changed(key)
+        local DS = ns.DropStyles
+        local alert = DS.ALERT_OF[key]
+        if alert and ns.settings[key] ~= "custom" then DS:Pick(ns.settings[key], alert) end
+        if key == "editAlert" then DS:LoadEditor(ns.settings.editAlert) end
+        if key == "copyStyle" then
+            local from = ns.settings.copyStyle
+            ns.settings.copyStyle = nil
+            if from then DS:CopyFrom(from, DS.Editing()) end
+        end
+        DS:Changed(key)
         if key == "vs_sound" and ns.LootSounds then ns.LootSounds:Preview(ns.settings.vs_sound, true) end
     end
     ns:RefreshAll()
@@ -511,13 +519,24 @@ PAGES = {
           local tab = Hub.lootSoundsTab or "basic"
           if tab == "advanced" and DS then
               local items = { { t = "segtabs", key = "lootSoundsTab", tabs = { { "basic", "Sounds & styles" }, { "advanced", "Advanced: build your own" } } } }
-              items[#items + 1] = { t = "text", text = "Build your own valuable-drop style. Changing anything here switches to \"Custom\"; pick a style to start from it again." }
-              local opts = {}
-              for _, st in ipairs(DS.STYLES) do opts[#opts + 1] = { st.key, st.label, st.from } end
-              opts[#opts + 1] = { "custom", "Custom", "Your own mix, built below." }
-              items[#items + 1] = { t = "choice", key = "valuableStyle", label = "Start from", options = opts }
-              items[#items + 1] = { t = "actions", buttons = { { "Preview", function() DS:Preview() end, true } } }
-              items[#items + 1] = { t = "header", text = "Sound" }
+              local alert = DS.Editing()
+              local A = DS.ALERT[alert]
+              -- 1. which alert
+              items[#items + 1] = { t = "header", text = "1. Alert to change" }
+              local aopts = {}
+              for _, a in ipairs(DS.ALERTS) do aopts[#aopts + 1] = { a.key, a.label, a.desc .. " Now: " .. DS:Label(a.key) .. "." } end
+              items[#items + 1] = { t = "choice", key = "editAlert", label = "Changing", options = aopts }
+              items[#items + 1] = { t = "text", text = A.label .. " now uses " .. Th.AC() .. DS:Label(alert) .. "|r." ..
+                  (DS:StyleKey(alert) == "custom" and " The settings below are yours." or " Change anything below to make your own version of it.") }
+              -- 2. start from a copy
+              items[#items + 1] = { t = "header", text = "2. Start from a copy (optional)" }
+              items[#items + 1] = { t = "text", text = "Copies a style's sound and effects into the settings below as a starting point. Your " .. A.label:lower() .. " then uses your copy." }
+              local copts = {}
+              if alert ~= "valuable" then copts[#copts + 1] = { "standard", "Standard", "The " .. A.label:lower() .. "'s built-in look." } end
+              for _, st in ipairs(DS.STYLES) do copts[#copts + 1] = { st.key, st.label, "Like " .. st.from .. "." } end
+              items[#items + 1] = { t = "choice", key = "copyStyle", label = "Copy", options = copts }
+              -- 3. build it
+              items[#items + 1] = { t = "header", text = "3. Sound" }
               local sopts = {}
               for _, c in ipairs(LS.CHOICES) do
                   if c.group == "Addon (game styles)" or c.group == "Addon (epic)" or c.group == "Addon (rare)" or c.key == "jackpot" or c.own then
@@ -525,7 +544,7 @@ PAGES = {
                   end
               end
               items[#items + 1] = { t = "choice", key = "vs_sound", label = "Sound", options = sopts }
-              items[#items + 1] = { t = "header", text = "Animation" }
+              items[#items + 1] = { t = "header", text = "4. Animation" }
               items[#items + 1] = { t = "choice", key = "vs_color", label = "Colour", options = {
                   { "gold", "Gold" }, { "item", "Item quality" }, { "epic", "Purple" }, { "rare", "Blue" }, { "green", "Green" } } }
               local LVL = { [0] = "Off", "Light", "Medium", "Strong" }
@@ -541,7 +560,11 @@ PAGES = {
                                    { "vs_dim", "Darken the screen", "The screen dims for a moment so the drop stands out." } }) do
                   items[#items + 1] = { t = "check", opt = { key = e[1], label = e[2], desc = e[3], default = false } }
               end
-              items[#items + 1] = { t = "actions", buttons = { { "Preview", function() DS:Preview() end, true } } }
+              local btns = { { "Preview " .. A.label:lower(), function() DS:PreviewAlert(alert) end, true } }
+              if alert ~= "valuable" and DS:StyleKey(alert) ~= "standard" then
+                  btns[#btns + 1] = { "Back to standard", function() DS:Pick("standard", alert); Hub:Render() end }
+              end
+              items[#items + 1] = { t = "actions", buttons = btns }
               return items
           end
           local items = {
@@ -559,19 +582,20 @@ PAGES = {
               desc = "Besides the named best-in-slot world epics, any Bind on Equip epic worth at least this at the Auction House gets the tier 1 celebration.",
               values = { 1000000, 2000000, 3000000, 5000000, 10000000, 20000000 },
               fmt = function(v) return ns:Money(v, true) end }
-          -- 2. how valuable drops look and sound
+          -- 2. how each alert looks and sounds
           if DS then
-              items[#items + 1] = { t = "header", text = "Valuable drop style" }
-              local opts = {}
-              for _, st in ipairs(DS.STYLES) do opts[#opts + 1] = { st.key, st.label, "Like " .. st.from .. "." } end
-              if ns.settings.valuableStyle == "custom" then opts[#opts + 1] = { "custom", "Custom", "Your own mix (Advanced tab)." } end
-              items[#items + 1] = { t = "choice", key = "valuableStyle", label = "Sound and animation", options = opts }
+              items[#items + 1] = { t = "header", text = "Alert styles" }
+              items[#items + 1] = { t = "text", text = "Each alert can use a style (sound and animation together), its standard look, or one you build." }
+              for _, a in ipairs(DS.ALERTS) do
+                  local opts = {}
+                  if a.key ~= "valuable" then opts[#opts + 1] = { "standard", "Standard", DS.STANDARD_LABEL[a.key] .. "." } end
+                  for _, st in ipairs(DS.STYLES) do opts[#opts + 1] = { st.key, st.label, "Like " .. st.from .. "." } end
+                  if DS:StyleKey(a.key) == "custom" then opts[#opts + 1] = { "custom", "Custom", "Your own (Advanced tab)." } end
+                  items[#items + 1] = { t = "choice", key = a.field, label = a.label, desc = a.desc, options = opts }
+              end
               items[#items + 1] = { t = "actions", buttons = {
-                  { "Preview style", function() DS:Preview() end, true },
-                  { "Build your own", function() Hub.lootSoundsTab = "advanced"; Hub:Render() end },
+                  { "Build your own", function() Hub.lootSoundsTab = "advanced"; Hub:Render() end, true },
               } }
-              items[#items + 1] = { t = "check", opt = { key = "styleAllDrops", label = "Use this style for every big alert",
-                  desc = "Epic drops, upgrades and your wanted items get this style too, instead of the standard epic popup. Tier 1 keeps its own celebration.", default = false } }
           end
           -- 3. sounds for the other alerts
           items[#items + 1] = { t = "header", text = "Sounds" }

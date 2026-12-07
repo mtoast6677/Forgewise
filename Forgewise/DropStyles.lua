@@ -35,45 +35,140 @@ for _, s in ipairs(DS.STYLES) do DS.BYKEY[s.key] = s end
 DS.DEFAULT = "goldrush"
 
 -- Advanced: each effect has its own setting (vs_<field>), so it shows on the Advanced page.
+-- The vs_ settings are the editor for whichever alert you're changing (editAlert).
 DS.FIELDS = { "sound", "color", "glow", "shake", "sparks", "coins", "beam", "rays", "ring", "punch", "flash", "dim" }
 
-function DS:StyleKey()
-    local k = ns.settings.valuableStyle
-    if k == "custom" or DS.BYKEY[k] then return k end
-    return DS.DEFAULT
+-- The alerts you can restyle, and the setting holding each one's style.
+--   a preset key, "custom" (built on the Advanced tab) or "standard" (the alert's built-in look;
+--   not for valuable drops, which always use a style)
+DS.ALERTS = {
+    { key = "valuable", label = "Valuable drop", field = "valuableStyle", default = "goldrush",
+      desc = "Any tradeable drop worth more than your valuable-drop amount." },
+    { key = "tier1", label = "Tier 1 drop", field = "style_tier1", default = "standard",
+      desc = "The BoE epics people chase, or any BoE epic worth your tier 1 amount." },
+    { key = "epic", label = "Epic drop", field = "style_epic", default = "standard",
+      desc = "Epic alerts from the loot filter: BoE epics, upgrades and your wanted items." },
+    { key = "rare", label = "Rare drop", field = "style_rare", default = "standard",
+      desc = "Rare (blue) alerts from the loot filter." },
+}
+DS.ALERT = {}
+DS.ALERT_OF = {}    -- [setting] = alert key
+for _, a in ipairs(DS.ALERTS) do DS.ALERT[a.key] = a; DS.ALERT_OF[a.field] = a.key end
+DS.STANDARD_LABEL = { tier1 = "Standard: the tier 1 celebration", epic = "Standard: epic popup", rare = "Standard: rare popup" }
+
+-- What "standard" looks like as effects, so building your own can start from it.
+function DS:StandardCfg(alert)
+    local LS = ns.LootSounds
+    if alert == "tier1" then
+        return { sound = LS and LS:Selected("tier1") or "drop_reveal", color = "item", glow = 3, shake = 1, sparks = 3,
+                 beam = true, rays = true, ring = true, flash = true, punch = true }
+    end
+    local tier = alert == "rare" and "rare" or "epic"
+    return { sound = LS and LS:Selected(tier) or "epic_starfall", color = "item", glow = 1, shake = 0, sparks = 1, punch = true }
 end
 
--- The effects in use right now: a preset's, or your own (Advanced)
-function DS:Config(key)
-    key = key or DS:StyleKey()
-    if key ~= "custom" then return DS.BYKEY[key].cfg end
+local function customs() ns.settings.customStyles = ns.settings.customStyles or {}; return ns.settings.customStyles end
+local function editing() local a = ns.settings.editAlert; return DS.ALERT[a] and a or "valuable" end
+DS.Editing = editing
+
+function DS:StyleKey(alert)
+    local a = DS.ALERT[alert or "valuable"] or DS.ALERT.valuable
+    local k = ns.settings[a.field]
+    if k == "custom" or DS.BYKEY[k] then return k end
+    -- "Use this style for every big alert" (before 1.0.59): epic alerts use the valuable style
+    if a.key == "epic" and ns.settings.styleAllDrops and (k == nil or k == "standard") then return "valuable" end
+    if k == "standard" and a.key ~= "valuable" then return k end
+    return a.default
+end
+
+-- A style's name, for labels
+function DS:Label(alert)
+    local k = DS:StyleKey(alert)
+    if k == "custom" then return "Custom" end
+    if k == "standard" then return "Standard" end
+    if k == "valuable" then return "Same as valuable drops" end
+    return DS.BYKEY[k] and DS.BYKEY[k].label or k
+end
+
+-- The effects for an alert: a preset's, your own (Advanced), or nil for "standard".
+-- Config("impact") still works: a preset key on its own.
+function DS:Config(key, alert)
+    if key and DS.ALERT[key] and not alert then alert, key = key, nil end
+    alert = alert or "valuable"
+    key = key or DS:StyleKey(alert)
+    if key == "standard" then return nil end
+    if key == "valuable" then return DS:Config(nil, "valuable") end
+    if key ~= "custom" then return (DS.BYKEY[key] or DS.BYKEY[DS.DEFAULT]).cfg end
+    local saved = customs()[alert]
+    if not saved and alert == "valuable" then   -- custom style saved before 1.0.59 lives in vs_*
+        saved = {}
+        for _, f in ipairs(DS.FIELDS) do saved[f] = ns.settings["vs_" .. f] end
+    end
     local base = DS.BYKEY[ns.settings.valuableBase or DS.DEFAULT] or DS.BYKEY[DS.DEFAULT]
     local cfg = {}
     for _, f in ipairs(DS.FIELDS) do
-        local v = ns.settings["vs_" .. f]
+        local v = saved and saved[f]
         if v == nil then v = base.cfg[f] end
         cfg[f] = v
     end
     return cfg
 end
 
--- Picking a preset copies its effects into the Advanced settings, so tweaking starts from it.
-function DS:Pick(key)
-    if not DS.BYKEY[key] then return end
-    ns.settings.valuableStyle = key
-    ns.settings.valuableBase = key
+-- Put an alert's effects into the Advanced editor (vs_*).
+function DS:LoadEditor(alert)
+    alert = alert or editing()
+    local cfg = DS:Config(nil, alert) or DS:StandardCfg(alert)
     for _, f in ipairs(DS.FIELDS) do
-        local v = DS.BYKEY[key].cfg[f]
+        local v = cfg[f]
         if v == nil then v = (f == "glow" or f == "shake" or f == "sparks") and 0 or false end
         ns.settings["vs_" .. f] = v
     end
 end
 
--- Any Advanced change makes it your own style.
+-- Pick a style for an alert (a preset, "standard", or "custom"). A preset or standard is
+-- copied into the editor, so building your own starts from it.
+function DS:Pick(key, alert)
+    alert = alert or "valuable"
+    local a = DS.ALERT[alert]
+    if not a then return end
+    if key ~= "custom" and key ~= "standard" and not DS.BYKEY[key] then return end
+    if key == "standard" and alert == "valuable" then return end
+    ns.settings[a.field] = key
+    if alert == "valuable" and DS.BYKEY[key] then ns.settings.valuableBase = key end
+    if alert == "epic" then ns.settings.styleAllDrops = nil end
+    if key ~= "custom" and alert == editing() then DS:LoadEditor(alert) end
+end
+
+-- Copy a style (preset or standard) into the alert you're editing and make it your own.
+function DS:CopyFrom(key, alert)
+    alert = alert or editing()
+    local cfg = (key == "standard") and DS:StandardCfg(alert) or (DS.BYKEY[key] and DS.BYKEY[key].cfg)
+    if not cfg then return end
+    local t = {}
+    for _, f in ipairs(DS.FIELDS) do
+        local v = cfg[f]
+        if v == nil then v = (f == "glow" or f == "shake" or f == "sparks") and 0 or false end
+        t[f] = v
+    end
+    customs()[alert] = t
+    ns.settings[DS.ALERT[alert].field] = "custom"
+    if alert == "valuable" and DS.BYKEY[key] then ns.settings.valuableBase = key end
+    if alert == "epic" then ns.settings.styleAllDrops = nil end
+    if alert == editing() then DS:LoadEditor(alert) end
+end
+
+-- Any Advanced change makes the alert you're editing your own style.
 function DS:Changed(key)
-    if type(key) == "string" and key:sub(1, 3) == "vs_" and ns.settings.valuableStyle ~= "custom" then
-        ns.settings.valuableBase = DS:StyleKey()
-        ns.settings.valuableStyle = "custom"
+    if type(key) ~= "string" or key:sub(1, 3) ~= "vs_" then return end
+    local alert = editing()
+    local t = {}
+    for _, f in ipairs(DS.FIELDS) do t[f] = ns.settings["vs_" .. f] end
+    customs()[alert] = t
+    local a = DS.ALERT[alert]
+    if ns.settings[a.field] ~= "custom" then
+        if alert == "valuable" then ns.settings.valuableBase = DS:StyleKey("valuable") end
+        ns.settings[a.field] = "custom"
+        if alert == "epic" then ns.settings.styleAllDrops = nil end
     end
 end
 
@@ -122,9 +217,10 @@ function DS:Animate(t, cfg, link)
     end
 end
 
--- Show a valuable drop in the chosen style: its sound, the popup and the animation.
-function DS:Play(link, title, detail, styleKey)
-    local cfg = DS:Config(styleKey)
+-- Show a drop in a style: its sound, the popup and the animation.
+-- styleKey: a preset key, or nil for the alert's own style (alert defaults to valuable).
+function DS:Play(link, title, detail, styleKey, alert)
+    local cfg = DS:Config(styleKey, alert or "valuable") or DS:StandardCfg(alert or "epic")
     local LS = ns.LootSounds
     if LS and ns.settings.dropSounds ~= false and cfg.sound then LS:Preview(cfg.sound, true) end
     if ns.settings.dropToast == false or not ns.Streaks then return end
@@ -141,9 +237,32 @@ function DS:Preview(styleKey)
     DS:Play(DS.SAMPLE, "Valuable drop! |cff999999(test)|r", DS.SAMPLE .. "  ·  ~65g", styleKey)
 end
 
--- First run: fill the Advanced settings from the chosen style so they show its effects
+-- Preview an alert as it is now (any alert; uses the drop simulator)
+function DS:PreviewAlert(alert)
+    if ns.LootSounds and ns.LootSounds.Simulate then ns.LootSounds:Simulate(alert or editing()) end
+end
+
+-- First run: fill the Advanced editor from the alert being edited.
+-- From 1.0.59: a valuable custom style kept in vs_* is saved as that alert's own custom style.
 if ns.WhenReady then
     ns:WhenReady(function()
-        if ns.settings.vs_sound == nil and ns.settings.valuableStyle ~= "custom" then DS:Pick(DS:StyleKey()) end
+        local c = customs()
+        if not c.valuable and ns.settings.valuableStyle == "custom" and ns.settings.vs_sound ~= nil then
+            local t = {}
+            for _, f in ipairs(DS.FIELDS) do t[f] = ns.settings["vs_" .. f] end
+            c.valuable = t
+        end
+        -- "Use this style for every big alert" becomes the epic alert using the same style
+        if ns.settings.styleAllDrops then
+            local v = ns.settings.valuableStyle
+            if v == "custom" and c.valuable then
+                local t = {}
+                for k, x in pairs(c.valuable) do t[k] = x end
+                c.epic = t
+            end
+            ns.settings.style_epic = DS.BYKEY[v] and v or (v == "custom" and "custom") or DS.DEFAULT
+            ns.settings.styleAllDrops = nil
+        end
+        if ns.settings.vs_sound == nil or not ns.settings.editAlert then DS:LoadEditor(editing()) end
     end)
 end
