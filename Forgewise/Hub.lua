@@ -532,7 +532,7 @@ PAGES = {
               items[#items + 1] = { t = "header", text = "2. Start from a copy (optional)" }
               items[#items + 1] = { t = "text", text = "Copies a style's sound and effects into the settings below as a starting point. Your " .. A.label:lower() .. " then uses your copy." }
               local copts = {}
-              if alert ~= "valuable" then copts[#copts + 1] = { "standard", "Standard", "The " .. A.label:lower() .. "'s built-in look." } end
+              if alert ~= "valuable" then copts[#copts + 1] = { "standard", "Standard", "The " .. A.label:lower() .. "'s built-in animation, exactly as it is. Then pick your own sound below." } end
               for _, st in ipairs(DS.STYLES) do copts[#copts + 1] = { st.key, st.label, "Like " .. st.from .. "." } end
               items[#items + 1] = { t = "choice", key = "copyStyle", label = "Copy", options = copts }
               -- 3. build it
@@ -545,6 +545,21 @@ PAGES = {
               end
               items[#items + 1] = { t = "choice", key = "vs_sound", label = "Sound", options = sopts }
               items[#items + 1] = { t = "header", text = "4. Animation" }
+              local builtIn = alert ~= "valuable" and ns.settings.vs_anim == "standard"
+              if builtIn then
+                  items[#items + 1] = { t = "text", text = "Using the standard " .. A.label:lower() .. " animation, exactly as built in. Only the sound above changes." }
+                  local btns = { { "Preview " .. A.label:lower(), function() DS:PreviewAlert(alert) end, true },
+                      { "Build my own animation", function() ns.settings.vs_anim = false; Hub:Applied("vs_anim"); Hub:Render() end } }
+                  if DS:StyleKey(alert) ~= "standard" then
+                      btns[#btns + 1] = { "Back to standard", function() DS:Pick("standard", alert); Hub:Render() end }
+                  end
+                  items[#items + 1] = { t = "actions", buttons = btns }
+                  return items
+              end
+              if alert ~= "valuable" then
+                  items[#items + 1] = { t = "actions", buttons = {
+                      { "Use the standard animation", function() ns.settings.vs_anim = "standard"; Hub:Applied("vs_anim"); Hub:Render() end } } }
+              end
               items[#items + 1] = { t = "choice", key = "vs_color", label = "Colour", options = {
                   { "gold", "Gold" }, { "item", "Item quality" }, { "epic", "Purple" }, { "rare", "Blue" }, { "green", "Green" } } }
               local LVL = { [0] = "Off", "Light", "Medium", "Strong" }

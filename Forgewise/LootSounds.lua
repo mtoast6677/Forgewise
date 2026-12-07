@@ -168,6 +168,9 @@ function LS:Fire(action, link, why, value, extra, test)
     local DS = ns.DropStyles
     local styled = DS and DS:Config(nil, alert)
     local tag = test and " |cff999999(test)|r" or ""
+    -- your own sound on the built-in animation
+    local sound
+    if styled and styled.anim == "standard" and alert ~= "valuable" then sound, styled = styled.sound, nil end
     if styled then
         local title = (why == "list" and "Wanted drop!") or (why == "upgrade" and "Upgrade!")
             or (alert == "valuable" and "Valuable drop!") or (alert == "tier1" and "Tier 1 drop!")
@@ -177,11 +180,16 @@ function LS:Fire(action, link, why, value, extra, test)
         if extra then detail = detail .. "  ·  |cff59ff73" .. extra .. "|r" end
         DS:Play(link, title .. tag, detail, nil, alert)
     elseif alert == "tier1" then
-        if ns.settings.dropSounds ~= false then LS:PlayJackpotSound() end
+        if ns.settings.dropSounds ~= false then
+            if sound and LS:Preview(sound, true) ~= "missing" then LS.lastJackpotKey = sound   -- the hit lands with this sound
+            else LS:PlayJackpotSound() end
+        end
         LS:Jackpot(link, why, value, extra)
     else
         local tier = alert == "rare" and "rare" or "epic"
-        if ns.settings.dropSounds ~= false then LS:Play(tier) end
+        if ns.settings.dropSounds ~= false then
+            if not (sound and LS:Preview(sound, true) ~= "missing") then LS:Play(tier) end
+        end
         local title = (why == "list" and "Wanted drop!") or ((why == "worth" or why == "bigworth") and "Valuable drop!") or (why == "upgrade" and "Upgrade!") or nil
         if why == "bigworth" and value and not extra then extra = "worth " .. ns:Money(value, true) .. " on the AH" end
         if test then title = (title or (tier == "epic" and "Epic drop!" or "Rare drop!")) .. tag end

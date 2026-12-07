@@ -36,7 +36,9 @@ DS.DEFAULT = "goldrush"
 
 -- Advanced: each effect has its own setting (vs_<field>), so it shows on the Advanced page.
 -- The vs_ settings are the editor for whichever alert you're changing (editAlert).
-DS.FIELDS = { "sound", "color", "glow", "shake", "sparks", "coins", "beam", "rays", "ring", "punch", "flash", "dim" }
+DS.FIELDS = { "sound", "color", "glow", "shake", "sparks", "coins", "beam", "rays", "ring", "punch", "flash", "dim", "anim" }
+-- anim = "standard": keep the alert's built-in animation (the tier 1 celebration, or the
+-- epic/rare popup) exactly, and only change the sound. Otherwise the effects above are used.
 
 -- The alerts you can restyle, and the setting holding each one's style.
 --   a preset key, "custom" (built on the Advanced tab) or "standard" (the alert's built-in look;
@@ -60,11 +62,11 @@ DS.STANDARD_LABEL = { tier1 = "Standard: the tier 1 celebration", epic = "Standa
 function DS:StandardCfg(alert)
     local LS = ns.LootSounds
     if alert == "tier1" then
-        return { sound = LS and LS:Selected("tier1") or "drop_reveal", color = "item", glow = 3, shake = 1, sparks = 3,
-                 beam = true, rays = true, ring = true, flash = true, punch = true }
+        return { sound = LS and LS:Selected("tier1") or "drop_reveal", color = "gold", glow = 3, shake = 1, sparks = 3,
+                 beam = true, rays = true, ring = true, flash = true, punch = true, coins = true, anim = "standard" }
     end
     local tier = alert == "rare" and "rare" or "epic"
-    return { sound = LS and LS:Selected(tier) or "epic_starfall", color = "item", glow = 1, shake = 0, sparks = 1, punch = true }
+    return { sound = LS and LS:Selected(tier) or "epic_starfall", color = "item", glow = 1, shake = 0, sparks = 1, punch = true, anim = "standard" }
 end
 
 local function customs() ns.settings.customStyles = ns.settings.customStyles or {}; return ns.settings.customStyles end
@@ -111,6 +113,7 @@ function DS:Config(key, alert)
         if v == nil then v = base.cfg[f] end
         cfg[f] = v
     end
+    if alert == "valuable" then cfg.anim = nil end
     return cfg
 end
 
