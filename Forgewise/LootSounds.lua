@@ -360,9 +360,8 @@ function LS:EndJackpot(fade)
     if jp.rays then jp.rays:Stop(fade); jp.rays = nil end
     local a0 = jp:GetAlpha()
     FX:Tween(fade, function(p) jp:SetAlpha(a0 * (1 - p)) end, function() jp:Hide(); jp:SetAlpha(1) end)
-    local s = FX.Screen()
-    local d0 = s.dim:GetAlpha()
-    FX:Tween(fade, function(p) s.dim:SetAlpha(d0 * (1 - p)) end)
+    FX:FadeDim(fade)       -- takes the dim over, so its own scheduled fade can't darken the screen again
+    FX:FadeEdges(fade)
 end
 
 -- The full show. why/value only change the line under the name.

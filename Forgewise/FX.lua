@@ -155,12 +155,21 @@ function FX:ClearAll()
 end
 
 -- Colored glow around the screen edges. pulses = how many beats.
+-- Each layer (edge glow, flash, dim) belongs to the newest effect that started on it:
+-- an older one that's still running stops touching it, so two can't fight over it
+-- (that's what made a stray flash or darkening at the end of an animation).
+local owner = { edge = 0, flash = 0, dim = 0 }
+local function claim(layer) owner[layer] = owner[layer] + 1; return owner[layer] end
+FX.Owner = owner
+
 function FX:EdgeFlash(color, peak, dur, pulses)
     local s = getScreen()
     s.vignette:SetVertexColor(color[1], color[2], color[3])
     pulses = pulses or 1
     backstop(dur)
+    local id = claim("edge")
     FX:Tween(dur, function(p)
+        if owner.edge ~= id then return end
         local beat = (p * pulses) % 1
         local a = (beat < 0.18) and (beat / 0.18) or (1 - (beat - 0.18) / 0.82)
         a = a * peak * (1 - p * 0.35)
@@ -174,17 +183,33 @@ function FX:ScreenFlash(color, peak, dur)
     local s = getScreen()
     s.flash:SetColorTexture(color[1], color[2], color[3], 1)
     backstop(dur)
-    FX:Tween(dur, function(p) s.flash:SetAlpha(p >= 1 and 0 or peak * (1 - outCubic(p))) end)
+    local id = claim("flash")
+    FX:Tween(dur, function(p) if owner.flash == id then s.flash:SetAlpha(p >= 1 and 0 or peak * (1 - outCubic(p))) end end)
 end
 
 -- Darken the world behind an effect: fade in, hold, fade out.
 function FX:Dim(alpha, fadeIn, hold, fadeOut)
     local s = getScreen()
     backstop(fadeIn + hold + fadeOut)
-    FX:Tween(fadeIn, function(p) s.dim:SetAlpha(alpha * p) end)
-    FX:Tween(fadeOut, function(p) s.dim:SetAlpha(alpha * (1 - p)) end, nil, fadeIn + hold)
+    local id = claim("dim")
+    FX:Tween(fadeIn, function(p) if owner.dim == id then s.dim:SetAlpha(alpha * p) end end)
+    FX:Tween(fadeOut, function(p) if owner.dim == id then s.dim:SetAlpha(alpha * (1 - p)) end end, nil, fadeIn + hold)
 end
-function FX:Undim() local s = getScreen(); s.dim:SetAlpha(0) end
+function FX:Undim() claim("dim"); local s = getScreen(); s.dim:SetAlpha(0) end
+-- Fade the dim out now (and stop any scheduled dim from coming back)
+function FX:FadeDim(dur)
+    local s = getScreen()
+    local id = claim("dim")
+    local d0 = s.dim:GetAlpha()
+    FX:Tween(dur, function(p) if owner.dim == id then s.dim:SetAlpha(d0 * (1 - p)) end end)
+end
+-- Fade the edge glow out now
+function FX:FadeEdges(dur)
+    local s = getScreen()
+    local id = claim("edge")
+    local a0 = s.vignette:GetAlpha()
+    FX:Tween(dur, function(p) if owner.edge == id then s.vignette:SetAlpha(a0 * (1 - p)) end end)
+end
 
 ---------------------------------------------------------------------------
 -- Particles
