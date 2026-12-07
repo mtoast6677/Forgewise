@@ -71,6 +71,15 @@ res = L.execute(r"""return function(ns)
   ns.settings.style_epic = "standard"; ns.settings.styleAllDrops = true
   check("old setting still honoured", DS:StyleKey("epic") == "valuable" and DS:Config(nil, "epic").coins == true)
   ns.settings.styleAllDrops = nil
+  -- reset to defaults: tier 1 / epic / rare back to standard, valuable kept
+  ns.settings.style_tier1 = "custom"; ns.settings.style_rare = "impact"; ns.settings.valuableStyle = "beam"
+  DS:ResetAlerts(false)
+  check("reset: tier 1, epic, rare standard", DS:StyleKey("tier1") == "standard" and DS:StyleKey("epic") == "standard" and DS:StyleKey("rare") == "standard")
+  check("reset: custom styles forgotten", ns.settings.customStyles.tier1 == nil and ns.settings.customStyles.rare == nil)
+  check("reset: valuable kept", DS:StyleKey("valuable") == "beam")
+  DS:ResetAlerts(true)
+  check("reset everything: valuable back to Gold Rush", DS:StyleKey("valuable") == "goldrush")
+  check("one-time reset flag set", ns.settings.alertsResetV1 == true)
   -- simulator runs every alert
   for _, a in ipairs({ "rare", "epic", "valuable", "tier1" }) do
     check("simulate " .. a, pcall(function() LS:Simulate(a) end))

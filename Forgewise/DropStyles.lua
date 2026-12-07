@@ -139,6 +139,21 @@ function DS:Pick(key, alert)
     if key ~= "custom" and alert == editing() then DS:LoadEditor(alert) end
 end
 
+-- Put alerts back to their original look: tier 1, epic and rare to Standard, and
+-- (all = true) valuable drops back to Gold Rush. Your custom styles are forgotten.
+function DS:ResetAlerts(all)
+    local c = customs()
+    for _, a in ipairs(DS.ALERTS) do
+        if a.key ~= "valuable" or all then
+            ns.settings[a.field] = a.default
+            c[a.key] = nil
+        end
+    end
+    if all then ns.settings.valuableBase = DS.DEFAULT end
+    ns.settings.styleAllDrops = nil
+    DS:LoadEditor(editing())
+end
+
 -- Copy a style (preset or standard) into the alert you're editing and make it your own.
 function DS:CopyFrom(key, alert)
     alert = alert or editing()
@@ -262,6 +277,13 @@ if ns.WhenReady then
             end
             ns.settings.style_epic = DS.BYKEY[v] and v or (v == "custom" and "custom") or DS.DEFAULT
             ns.settings.styleAllDrops = nil
+        end
+        -- 1.0.60: tier 1, epic and rare back to their original look once (1.0.59 made them easy
+        -- to change by accident); your valuable-drop style is kept
+        if not ns.settings.alertsResetV1 then
+            DS:ResetAlerts(false)
+            ns.settings.editAlert = "valuable"
+            ns.settings.alertsResetV1 = true
         end
         if ns.settings.vs_sound == nil or not ns.settings.editAlert then DS:LoadEditor(editing()) end
     end)

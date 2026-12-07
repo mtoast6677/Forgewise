@@ -595,6 +595,14 @@ PAGES = {
               end
               items[#items + 1] = { t = "actions", buttons = {
                   { "Build your own", function() Hub.lootSoundsTab = "advanced"; Hub:Render() end, true },
+                  { "Reset to defaults", function()
+                      local function go(all) DS:ResetAlerts(all); Hub:Render()
+                          ns:Print(all and "All alerts are back to their defaults." or "Tier 1, epic and rare alerts are back to their standard look.") end
+                      if ns.LuckMeter and ns.LuckMeter.Confirm then
+                          ns.LuckMeter:Confirm("Put the alerts back to their original look?\nTier 1, epic and rare go back to Standard. Everything also puts valuable drops back to Gold Rush. Custom styles are deleted.",
+                              { { "Tier 1, epic, rare", function() go(false) end }, { "Everything", function() go(true) end }, { "Cancel" } }, _G.WoWForDummiesHub)
+                      else go(false) end
+                  end },
               } }
           end
           -- 3. sounds for the other alerts
