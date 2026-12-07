@@ -18,9 +18,12 @@ local LIST_TOP = LIST_FULL -- header + scope tabs + item search (30 in the simpl
 local function simple() return ns.settings.luckSimple ~= false end
 -- Two views: luck (the usual meter) and loot (each player's total loot value, most first)
 local function lootView() return ns.settings.luckView == "loot" and ns.settings.luckLootValue ~= false end
-local METRICS = { "vsgroup", "value", "luck", "loot", "winall", "winneed", "wingreed", "need", "avg", "count" }
+-- loot value is tracked two ways: AH value (or vendor if higher) and vendor value
+local function lootMetric() return ns.settings.lootValueKind == "vendor" and "vendor" or "value" end
+local VALUE = { value = true, vendor = true }
+local METRICS = { "vsgroup", "value", "vendor", "luck", "loot", "winall", "winneed", "wingreed", "need", "avg", "count" }
 local METRIC_TITLE = { vsgroup = "You vs group", mmr = "Luck MMR", luck = "Roll luck", loot = "Loot luck", winall = "Win % (all)", winneed = "Win % (Need)",
-    wingreed = "Win % (Greed)", need = "Need vs greed", avg = "Average roll", count = "Rolls", value = "Loot value" }
+    wingreed = "Win % (Greed)", need = "Need vs greed", avg = "Average roll", count = "Rolls", value = "AH value", vendor = "Vendor value" }
 local WIN_FIELD = { winall = "winAll", winneed = "winNeed", wingreed = "winGreed" }
 
 local Th = ns.Theme
@@ -101,6 +104,8 @@ local accent = M:CreateTexture(nil, "ARTWORK")
 acc(accent, 1)
 accent:SetPoint("TOPLEFT", 1, -1); accent:SetPoint("TOPRIGHT", -1, -1); accent:SetHeight(2)
 
+M.LootMetric = lootMetric
+
 -- metric dropdown (the title)
 local METRIC_DESC = {
     vsgroup = "Overall luck % next to your group's",
@@ -113,7 +118,8 @@ local METRIC_DESC = {
     wingreed = "Contested Greed rolls won, vs fair share",
     avg = "Raw average roll (1-100)",
     count = "How many rolls",
-    value = "Gold: what each player looted, most first",
+    value = "Loot at AH prices (vendor if higher)",
+    vendor = "Loot at vendor prices",
 }
 
 local title = CreateFrame("Button", nil, M, "BackdropTemplate")
@@ -150,8 +156,8 @@ for i, key in ipairs(METRICS) do
     Th:Style(it.desc, nil, "muted")
     it.check = txt(it, 12, "RIGHT"); it.check:SetPoint("RIGHT", -8, 0); it.check:SetText((ns.Theme.AC() .. "*|r"))
     it:SetScript("OnClick", function()
-        -- "Loot value" is the Loot tab; anything else is a luck view
-        if key == "value" then ns.settings.luckView = "loot"
+        -- "AH value" / "Vendor value" are the Loot tab; anything else is a luck view
+        if VALUE[key] then ns.settings.luckView = "loot"; ns.settings.lootValueKind = (key == "vendor") and "vendor" or "ah"
         else ns.settings.luckView = "luck"; ns.settings.luckMetric = key end
         ns.settings.luckItem = nil -- picking a view leaves item mode
         menu:Hide()
@@ -163,10 +169,10 @@ end
 menu:SetHeight(#METRICS * ITEM_H + 2)
 
 function menu:Sync()
-    local cur = lootView() and "value" or (ns.settings.luckMetric or "luck")
+    local cur = lootView() and lootMetric() or (ns.settings.luckMetric or "luck")
     local n = 0
     for _, it in ipairs(self.items) do
-        local show = it.key ~= "value" or ns.settings.luckLootValue ~= false
+        local show = not VALUE[it.key] or ns.settings.luckLootValue ~= false
         it:SetShown(show)
         if show then
             it:ClearAllPoints()
@@ -231,7 +237,7 @@ for i, v in ipairs({ { "luck", "Luck" }, { "loot", "Loot" } }) do
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         if self.view == "loot" then
             GameTooltip:SetText("Loot value")
-            GameTooltip:AddLine("What each player has looted, most first. Each item counts at its vendor price or AH value, whichever is higher.", 1, 1, 1, true)
+            GameTooltip:AddLine("What each player has looted, most first. Pick AH value or Vendor value from the title dropdown: AH value counts each item at its AH price after the cut (vendor if higher), Vendor value at what a vendor pays.", 1, 1, 1, true)
         else
             GameTooltip:SetText("Luck")
             GameTooltip:AddLine("Roll luck, loot won and the other luck stats.", 1, 1, 1, true)
@@ -854,7 +860,7 @@ local function metricValue(metric, r, maxN, groupAvg, maxV)
         local frac = math.max(0, math.min(1, (v - 1100) / 800))
         return frac, v .. (source == "seen" and " |cff777777est.|r" or ""), true, frac
     end
-    if metric == "value" then
+    if VALUE[metric] then
         local v = r.lootValue or 0
         if v <= 0 then return 0, "|cff777777nothing yet|r", false end
         return v / math.max(1, maxV or v), ns:Money(v, true) .. ((r.lootItems or 0) > 0 and (" |cff999999(%d)|r"):format(r.lootItems) or ""), true
@@ -948,9 +954,9 @@ function M:Render()
     if sel then return self:RenderItem(sel) end
     local scope = ns.settings.luckScope or "dungeon"
     local metric = ns.settings.luckMetric or "vsgroup"
-    if metric == "value" then ns.settings.luckView = "loot"; metric = "vsgroup"; ns.settings.luckMetric = metric end
+    if VALUE[metric] then ns.settings.luckView = "loot"; metric = "vsgroup"; ns.settings.luckMetric = metric end
     if metric == "mmr" or not METRIC_TITLE[metric] then metric = "vsgroup"; ns.settings.luckMetric = metric end
-    if lootView() then metric = "value" end
+    if lootView() then metric = lootMetric() end
     self:RenderRows(scope, metric, (ns.settings.luckGroupOnly ~= false and R:GroupNames()) or nil)
 end
 
@@ -958,7 +964,7 @@ end
 function M:RenderSimple()
     title.t:SetText((ns.Theme.AC() .. ((IsInGroup and IsInGroup()) and "Group luck" or "Your luck") .. "|r"))
     where:SetText(R:SessionLabel())
-    self:RenderRows("dungeon", lootView() and "value" or "vsgroup", R:GroupOrSelf(), true)
+    self:RenderRows("dungeon", lootView() and lootMetric() or "vsgroup", R:GroupOrSelf(), true)
 end
 
 function M:RenderRows(scope, metric, onlyNames, simp)
@@ -1005,6 +1011,7 @@ function M:RenderRows(scope, metric, onlyNames, simp)
             local cr, cg, cb = luckColor(luckP or frac)
             if metric == "count" then cr, cg, cb = A[1], A[2], A[3] end
             if metric == "value" then cr, cg, cb = 0.83, 0.64, 0.30 end
+            if metric == "vendor" then cr, cg, cb = 0.70, 0.70, 0.72 end
             if metric == "need" then cr, cg, cb = 0.85, 0.45, 0.30 end
             if not colored then cr, cg, cb = 0.35, 0.35, 0.38 end
             row.fill:ClearAllPoints()
@@ -1049,7 +1056,7 @@ function M:RenderRows(scope, metric, onlyNames, simp)
             elseif metric == "vsgroup" then p = r.overallP
             elseif WIN_FIELD[metric] then p = r[WIN_FIELD[metric]] and r[WIN_FIELD[metric]].p
             elseif metric == "loot" then p = r.lootP
-            elseif metric == "value" then p = nil
+            elseif VALUE[metric] then p = nil
             else p = r.rated and r.rollP or nil end
             if metric == "mmr" then
                 -- label set above
@@ -1061,7 +1068,7 @@ function M:RenderRows(scope, metric, onlyNames, simp)
                 row.label:SetText("")
             end
             row.value:SetText(valueText)
-            if metric == "value" then
+            if VALUE[metric] then
                 row.icon:Hide()
             elseif worst and r == worst and worst ~= best and worst.rollP < 0.25 then
                 row.icon:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"); row.icon:Show()
@@ -1080,7 +1087,7 @@ function M:RenderRows(scope, metric, onlyNames, simp)
 
     local shown = math.min(#rows, visible)
     empty:SetShown(#rows == 0)
-    empty:SetText(metric == "value" and "Nothing looted yet.\nEveryone's loot is added up as it drops."
+    empty:SetText(VALUE[metric] and "Nothing looted yet.\nEveryone's loot is added up as it drops."
         or (simp and "No rolls yet this session.\nLoot rolls and /roll are tracked automatically."
         or "No rolls yet.\nLoot rolls and /roll are tracked automatically."))
 
@@ -1111,8 +1118,8 @@ function M:RenderRows(scope, metric, onlyNames, simp)
     end
     local lootTotal = 0
     for _, r in ipairs(rows) do lootTotal = lootTotal + (r.lootValue or 0) end
-    if metric == "value" then
-        foot = lootTotal > 0 and ("Group total " .. ns:Money(lootTotal, true)) or ""
+    if VALUE[metric] then
+        foot = lootTotal > 0 and ("Group total " .. ns:Money(lootTotal, true) .. (metric == "vendor" and " at vendor" or " at AH")) or ""
     end
     footer:SetText(foot)
     local listH = (#rows == 0) and 44 or shown * (ROW_H + 2)
@@ -1302,6 +1309,7 @@ function M:AnnounceLines()
     local only = simple() and R:GroupOrSelf() or ((ns.settings.luckGroupOnly ~= false and group) or nil)
     local rows = {}
     for _, r in ipairs(R:Rows(scope, "vsgroup", only)) do if not r.empty then rows[#rows + 1] = r end end
+    if lootMetric() == "vendor" then for _, r in ipairs(rows) do r.lootValue = r.lootVendor or 0 end end
     if #rows == 0 then return lines end
     -- group average for "vs group"
     local sum, nP = 0, 0
@@ -1332,14 +1340,14 @@ function M:AnnounceLines()
     end
     local label = scope == "dungeon" and R:SessionLabel()
         or (scope == "character" and ("as " .. (UnitName("player") or "this character")) or "all characters")
-    local what = onlyValue and "loot" or "luck"
+    local what = onlyValue and (lootMetric() == "vendor" and "loot (vendor value)" or "loot (AH value)") or "luck"
     if not group then
         lines[1] = ("My %s (%s): %s"):format(what, label, one(rows[1]))
         return lines
     end
     if onlyValue then
         table.sort(rows, function(x, y) return (x.lootValue or 0) > (y.lootValue or 0) end)
-        lines[1] = ("Group loot (%s), most first:"):format(label)
+        lines[1] = ("Group loot at %s (%s), most first:"):format(lootMetric() == "vendor" and "vendor value" or "AH value", label)
     else
         table.sort(rows, function(x, y) return (x.overallP or -1) > (y.overallP or -1) end)
         lines[1] = ("Group luck (%s), luckiest first:"):format(label)

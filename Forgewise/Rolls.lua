@@ -71,6 +71,7 @@ function R:Summary(s)
     out.needShare = out.lootRolls > 0 and out.needRolls / out.lootRolls or nil
     out.uncontested, out.outranked = s.uncontested, s.outranked
     out.lootValue, out.lootItems = s.lootValue or 0, s.lootItems or 0
+    out.lootAH, out.lootVendor = out.lootValue, s.lootVendor or 0
     -- win rate in contested rolls: overall and per kind, with fair share and luck percentile
     local function rate(wins, contests, exp, var)
         if (contests or 0) == 0 then return nil end
@@ -542,16 +543,17 @@ local function tailKind(word)
 end
 
 -- Value of one looted item: the higher of its vendor price and its AH value (after cut).
+-- Second return: vendor value alone.
 function R:ItemValue(link, qty)
     local id = link and tonumber(link:match("item:(%d+)"))
     if not id or not ns.Drops then return nil end
     local ah, vendor, it = ns.Drops:Values(id)
     if not (it and (it.live or (ns.DropData and ns.DropData.item[id]))) and not ah then return nil end -- not loaded yet
-    return math.max(ah or 0, vendor or 0) * (qty or 1)
+    return math.max(ah or 0, vendor or 0) * (qty or 1), (vendor or 0) * (qty or 1)
 end
 
 local function addLootValue(name, link, qty, tries)
-    local v = R:ItemValue(link, qty)
+    local v, vv = R:ItemValue(link, qty)
     if not v then
         if (tries or 0) < 3 and C_Timer then C_Timer.After(1, function() addLootValue(name, link, qty, (tries or 0) + 1) end) end
         return
@@ -559,6 +561,7 @@ local function addLootValue(name, link, qty, tries)
     for _, scope in ipairs(allScopes()) do
         local st = statsFor(scope, name)
         st.lootValue = (st.lootValue or 0) + v
+        st.lootVendor = (st.lootVendor or 0) + (vv or 0)
         st.lootItems = (st.lootItems or 0) + (qty or 1)
         remember(st, name)
     end
@@ -939,7 +942,10 @@ function R:Rows(scopeName, metric, onlyNames)
         wingreed = function(r) return r.winGreed and -r.winGreed.rate or 1 end,
         count = function(r) return -(r.n or 0) end,
         value = function(r) return -(r.lootValue or 0) end,    -- most loot value first
+        vendor = function(r) return -(r.lootValue or 0) end,   -- (lootValue is the vendor total here)
     })[metric or "luck"]
+    -- vendor view: the rows carry the vendor total as their loot value
+    if metric == "vendor" then for _, r in ipairs(rows) do r.lootValue = r.lootVendor or 0 end end
     table.sort(rows, function(a, b)
         if (a.empty or false) ~= (b.empty or false) then return not a.empty end
         local x, y = key(a), key(b)
