@@ -831,7 +831,7 @@ local FEATURES = {
       desc = "A bag button on your target with its drops and rates, value per kill, and a worth-killing rating on mob tooltips.",
       keys = { "dropLookup" },
       previews = { { "dropLookup", "Drop window" }, { "dropButton", "Bag button" }, { "dropTooltip", "Mob ratings" } } },
-    { key = "map", title = "World map", label = "Unlearned flight paths",
+    { key = "map", title = "World map", label = "Unlearned flight paths", noSetup = true,
       intro = "Help finding flight paths.",
       desc = "Pins on the world map for every flight master you haven't discovered yet.",
       keys = { "flightPins", "flightNeutral" }, previews = { { "flightPins", "Flight path pins" } } },
@@ -865,6 +865,7 @@ local WP = { { key = "welcome", title = "Welcome" }, { key = "specs", title = "Y
 do
     local byPage = {}
     for _, f in ipairs(FEATURES) do
+      if not f.noSetup then
         local pk = f.page or f.key
         if not byPage[pk] then
             byPage[pk] = { key = pk, title = f.title, intro = f.intro, options = {} }
@@ -873,6 +874,7 @@ do
         local o = { key = "feat_" .. f.key, feature = f.key, label = f.label, desc = f.desc,
             parent = f.parent and ("feat_" .. f.parent) or nil }
         table.insert(byPage[pk].options, o)
+      end
     end
     WP[#WP + 1] = { key = "done", title = "All set" }
 end
@@ -938,7 +940,7 @@ P.lootAlertsMini = function(f)
         local a = (k / 14) * math.pi * 2 + (k % 3) * 0.3
         sparks[k] = { t = sp, vx = math.cos(a) * (70 + (k % 4) * 18), vy = math.sin(a) * (70 + (k % 4) * 18) + 30 }
     end
-    local replay = button(f, "Play again", 90); replay:SetPoint("BOTTOMRIGHT", -6, 6)
+    local replay = button(f, "Play tier 1 alert", 120); replay:SetPoint("BOTTOMRIGHT", -6, 6)
     local HIT = (ns.LootSounds and ns.LootSounds.HIT and ns.LootSounds.HIT.drop_reveal) or 0.82
     local t, running = 0, false
     local function start(withSound)
@@ -1444,11 +1446,13 @@ function S:Go(n)
     elseif page.key == "done" then
         local lines = {}
         for _, ft in ipairs(FEATURES) do
+          if not ft.noSetup then
             local o = { key = "feat_" .. ft.key, parent = ft.parent and ("feat_" .. ft.parent) or nil }
             local on = draft[o.key] ~= false and parentsOn(o)
             lines[#lines + 1] = ("%s  %s"):format(ft.label, on and "|cff59ff73on|r" or "|cff888888off|r")
+          end
         end
-        lines[#lines + 1] = "|cff888888Auction House, gear upgrades, Luck MMR and loot tracking run on their recommended settings. Change anything in /fw settings.|r"
+        lines[#lines + 1] = "|cff888888Auction House, gear upgrades, Luck MMR, loot tracking and the world map run on their recommended settings. Change anything in /fw settings.|r"
         local specs = {}
         for _, s in ipairs(S:PickedSpecList()) do specs[#specs + 1] = s.name end
         table.insert(lines, 1, "Specs  |cff888888" .. (#specs > 0 and table.concat(specs, ", ") or "all roles") .. "|r")
@@ -1575,7 +1579,7 @@ function S:Open(only)
     if InCombatLockdown and InCombatLockdown() then ns:Print("Setup will open after combat."); S.pending = only or true; return end
     if not F then build() end
     draft = {}
-    for _, ft in ipairs(FEATURES) do draft["feat_" .. ft.key] = S:FeatureOn(ft.key) end
+    for _, ft in ipairs(FEATURES) do if not ft.noSetup then draft["feat_" .. ft.key] = S:FeatureOn(ft.key) end end
     draft.setupPreviews = ns.settings.setupPreviews
     draftSpecs = defaultSpecs()
     F.only = nil

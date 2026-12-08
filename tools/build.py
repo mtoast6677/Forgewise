@@ -13,7 +13,14 @@ if not listed: errors.append('TOC lists no files')
 for f in listed:
     p = f'{root}/{f}'
     if not os.path.exists(p) or os.path.getsize(p) == 0: errors.append(f'{f} missing or empty'); continue
-    try: ast.parse(open(p).read())
+    src_ = open(p).read()
+    # WoW runs Lua 5.1: no goto or ::labels:: (newer parsers accept them)
+    import re as _re
+    for n_, line_ in enumerate(src_.splitlines(), 1):
+        code_ = _re.sub(r'"(\\.|[^"\\])*"|\'(\\.|[^\'\\])*\'', '""', line_).split('--')[0]
+        if _re.search(r'\bgoto\s+[A-Za-z_]', code_) or _re.search(r'::[A-Za-z_]\w*::', code_):
+            errors.append(f'{f}:{n_}: goto/labels are not Lua 5.1')
+    try: ast.parse(src_)
     except Exception as e: errors.append(f'{f}: {e}')
 import xml.dom.minidom
 xmls = [l.strip() for l in toc.splitlines() if l.strip().endswith('.xml')]

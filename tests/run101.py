@@ -51,10 +51,10 @@ fresh = run(True, r"""
   local titles = {}
   for _, p in ipairs(S.WIZARD) do titles[#titles + 1] = p.title end
   local list = table.concat(titles, ",")
-  check("wizard pages (" .. list .. ")", list == "Welcome,Your specs,Loot alerts,Professions,Roll luck,Lookup drops,World map,All set")
+  check("wizard pages (" .. list .. ")", list == "Welcome,Your specs,Loot alerts,Professions,Roll luck,Lookup drops,All set")
   local nOpts = 0
   for _, p in ipairs(S.WIZARD) do for _ in ipairs(p.options or {}) do nOpts = nOpts + 1 end end
-  check("one checkbox per feature (" .. nOpts .. ")", nOpts == 6)
+  check("one checkbox per feature (" .. nOpts .. ")", nOpts == 5)
   S:Open()
   local F = _G.WoWForDummiesSetup
   for i = 1, #S.WIZARD do
