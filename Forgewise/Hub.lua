@@ -256,7 +256,9 @@ PAGES = {
               for _, r in ipairs(rows) do items[#items + 1] = { t = "lootrow", r = r } end
               if grey then items[#items + 1] = { t = "lootrow", grey = grey } end
               if #rows == 0 and not grey then items[#items + 1] = { t = "text", text = "Nothing looted yet this session." } end
-              items[#items + 1] = { t = "actions", buttons = { { "Reset session", function() D:ResetSession(); Hub:Render() end },
+              items[#items + 1] = { t = "actions", buttons = { { "Reset session", function()
+                      if ns.LootTracker then ns.LootTracker:AskReset() else D:ResetSession(); Hub:Render() end
+                  end },
                   { (ns.LootTracker and ns.LootTracker:Enabled()) and "Hide loot window" or "Show loot window",
                     function() if ns.LootTracker then ns.LootTracker:Toggle() end; Hub:Render() end } } }
               return items

@@ -116,6 +116,8 @@ if POPUPS then POPUPS["FORGEWISE_RESET_SESSION_LOOT"] = {
 function LT:Reset()
     if ns.Drops then ns.Drops:ResetSession() end
     LT:Update()
+    local H = ns.Hub
+    if H and H.IsShown and H:IsShown() then pcall(H.Render, H) end   -- the Session tab shows it too
 end
 
 function LT:AskReset()
