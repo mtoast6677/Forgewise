@@ -47,7 +47,7 @@ existing = run(False, r"""
   check("rate line per hour", tostring(F.rate.text or (F.rate.GetText and F.rate:GetText()) or ""):find("per hour") ~= nil)
   D.Values = oldV
   -- right-click resets
-  F:GetScript("OnMouseUp")(F, "RightButton")
+  F:GetScript("OnMouseUp")(F, "RightButton"); StaticPopupDialogs["FORGEWISE_RESET_SESSION_LOOT"].OnAccept()
   local c2, ah2 = LT:Totals()
   check("right-click resets session", c2 == 0 and ah2 == 0)
   -- toggle via slash command

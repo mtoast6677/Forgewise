@@ -9,7 +9,7 @@
 --   ns.db.lootTrackerPos      { point, x, y } where you dragged it
 --
 -- Quest rewards are kept apart from loot in the session (questCopper, questItems, quests)
--- so the tooltip can show loot vs quests.
+-- so they can be shown apart (Loot > Session in /fw).
 local _, ns = ...
 local LT = {}
 ns.LootTracker = LT
@@ -92,39 +92,34 @@ local function build()
     F.more = Th:Button(F, "List", 28, "ghost", 14)
     F.more:SetPoint("BOTTOMRIGHT", -4, 4)
     Th:Style(F.more.t, 9)
-    F.more.tip = "Every item looted this session (Loot > Session in /fw)"
     F.more:SetScript("OnClick", function() LT:OpenDetails() end)
     F:SetScript("OnMouseUp", function(_, btn)
         if btn == "RightButton" then
-            if ns.Drops then ns.Drops:ResetSession() end
-            LT:Update()
+            LT:AskReset()
         end
     end)
-    F:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:SetText("Session loot", 1, 1, 1)
-        GameTooltip:AddLine("AH value: items at their AH price after the cut (vendor price if they can't be sold there), plus coins.", 0.8, 0.8, 0.8, true)
-        GameTooltip:AddLine("Vendor value: everything sold to a vendor, plus coins.", 0.8, 0.8, 0.8, true)
-        local D = ns.Drops
-        if D then
-            local se = D:Session()
-            local la, lv = value(se.copper, se.items)
-            GameTooltip:AddLine(" ")
-            GameTooltip:AddDoubleLine("Loot (AH / vendor)", ns:Money(la, true) .. " / " .. ns:Money(lv, true), 0.8, 0.8, 0.8, 1, 1, 1)
-            if LT:QuestsOn() then
-                local qa, qv, nq = LT:QuestTotals()
-                GameTooltip:AddDoubleLine("Quests (" .. nq .. ")", ns:Money(qa, true) .. " / " .. ns:Money(qv, true), 0.8, 0.8, 0.8, 1, 1, 1)
-            else
-                GameTooltip:AddLine("Quest rewards not counted (Settings > Loot & wealth)", 0.6, 0.6, 0.6, true)
-            end
-        end
-        GameTooltip:AddLine(" ")
-        GameTooltip:AddLine("Drag to move · Right-click to reset · Turn off from the minimap button's right-click menu", 0.6, 0.6, 0.6, true)
-        GameTooltip:Show()
-    end)
-    F:SetScript("OnLeave", function() GameTooltip:Hide() end)
     F:SetScript("OnShow", function() LT:Update() end)
     F:Hide()
+end
+
+-- Right-click asks first: "Reset this session's loot?"
+-- Never assign the StaticPopupDialogs global itself (that taints every Blizzard popup);
+-- only add our own key to the existing table.
+local POPUPS = _G.StaticPopupDialogs
+if POPUPS then POPUPS["FORGEWISE_RESET_SESSION_LOOT"] = {
+    text = "Reset this session's loot?\n\nAH value, vendor value and quest rewards start again from zero.",
+    button1 = YES, button2 = NO,
+    OnAccept = function() LT:Reset() end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+} end
+
+function LT:Reset()
+    if ns.Drops then ns.Drops:ResetSession() end
+    LT:Update()
+end
+
+function LT:AskReset()
+    if POPUPS and StaticPopup_Show then StaticPopup_Show("FORGEWISE_RESET_SESSION_LOOT") end
 end
 
 function LT:OpenDetails()

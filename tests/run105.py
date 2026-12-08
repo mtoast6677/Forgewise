@@ -61,14 +61,14 @@ res = L.execute(r"""return function(ns)
   -- tooltip / update don't error with quests
   LT:SetShown(true)
   local F = _G.ForgewiseLootTracker
-  check("tooltip builds", pcall(function() F:GetScript("OnEnter")(F) end))
+  check("no hover tooltip", F:GetScript("OnEnter") == nil)
   local rate = tostring(F.rate.text or "")
   check("bottom line is gold per hour only (" .. rate .. ")", rate:find("per hour") ~= nil and not rate:find("item") and not rate:find("quest"))
   -- hub session tab
   ns.Hub.lootTab = "session"
   check("hub session tab renders", pcall(function() ns.Hub:Open("loot") end))
   -- reset clears quests
-  F:GetScript("OnMouseUp")(F, "RightButton")
+  F:GetScript("OnMouseUp")(F, "RightButton"); StaticPopupDialogs["FORGEWISE_RESET_SESSION_LOOT"].OnAccept()
   local qa3, _, nq3 = LT:QuestTotals()
   check("reset clears quest rewards", qa3 == 0 and nq3 == 0)
   return table.concat(out, "\n")
