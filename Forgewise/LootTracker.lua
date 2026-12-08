@@ -5,7 +5,11 @@
 -- 30+ minutes logged out, or with a right-click.
 --
 --   ns.settings.lootTracker   show the window (off by default: minimap right-click or Settings)
+--   ns.settings.lootTrackerQuests  count quest rewards (gold + reward items) too (on by default)
 --   ns.db.lootTrackerPos      { point, x, y } where you dragged it
+--
+-- Quest rewards are kept apart from loot in the session (questCopper, questItems, quests)
+-- so the tooltip can show loot vs quests.
 local _, ns = ...
 local LT = {}
 ns.LootTracker = LT
@@ -20,16 +24,36 @@ local function duration(secs)
     return m .. "m"
 end
 
--- Session totals: copper, AH value, vendor value (both incl. coins), seconds, items looted
+local function countItems(items) local n = 0; for _, q in pairs(items or {}) do n = n + q end; return n end
+local function value(copper, items)
+    local LL = ns.LootLog
+    if LL then return LL:Totals({ copper = copper or 0, items = items or {} }) end
+    return copper or 0, copper or 0
+end
+
+function LT:QuestsOn() return ns.settings and ns.settings.lootTrackerQuests ~= false end
+
+-- Quest rewards this session: AH value, vendor value (both incl. quest gold), quests turned in
+function LT:QuestTotals()
+    local D = ns.Drops
+    if not D then return 0, 0, 0 end
+    local se = D:Session()
+    local ah, ven = value(se.questCopper, se.questItems)
+    return ah, ven, se.quests or 0
+end
+
+-- Session totals: copper, AH value, vendor value (both incl. coins and, when on, quest
+-- rewards), seconds, items looted
 function LT:Totals()
-    local D, LL = ns.Drops, ns.LootLog
+    local D = ns.Drops
     if not D then return 0, 0, 0, 0, 0 end
     local se = D:Session()
-    local ah, ven = se.copper or 0, se.copper or 0
-    if LL then ah, ven = LL:Totals({ copper = se.copper, items = se.items }) end
-    local n = 0
-    for _, q in pairs(se.items or {}) do n = n + q end
-    return se.copper or 0, ah, ven, time() - (se.start or time()), n
+    local ah, ven = value(se.copper, se.items)
+    if LT:QuestsOn() then
+        local qa, qv = LT:QuestTotals()
+        ah, ven = ah + qa, ven + qv
+    end
+    return se.copper or 0, ah, ven, time() - (se.start or time()), countItems(se.items)
 end
 
 local function row(parent, y, label)
@@ -81,6 +105,20 @@ local function build()
         GameTooltip:SetText("Session loot", 1, 1, 1)
         GameTooltip:AddLine("AH value: items at their AH price after the cut (vendor price if they can't be sold there), plus coins.", 0.8, 0.8, 0.8, true)
         GameTooltip:AddLine("Vendor value: everything sold to a vendor, plus coins.", 0.8, 0.8, 0.8, true)
+        local D = ns.Drops
+        if D then
+            local se = D:Session()
+            local la, lv = value(se.copper, se.items)
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddDoubleLine("Loot (AH / vendor)", ns:Money(la, true) .. " / " .. ns:Money(lv, true), 0.8, 0.8, 0.8, 1, 1, 1)
+            if LT:QuestsOn() then
+                local qa, qv, nq = LT:QuestTotals()
+                GameTooltip:AddDoubleLine("Quests (" .. nq .. ")", ns:Money(qa, true) .. " / " .. ns:Money(qv, true), 0.8, 0.8, 0.8, 1, 1, 1)
+            else
+                GameTooltip:AddLine("Quest rewards not counted (Settings > Loot & wealth)", 0.6, 0.6, 0.6, true)
+            end
+        end
+        GameTooltip:AddLine(" ")
         GameTooltip:AddLine("Drag to move · Right-click to reset · Turn off from the minimap button's right-click menu", 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
     end)
@@ -100,7 +138,10 @@ function LT:Update()
     F.time:SetText(duration(secs))
     F.ah:SetText(ns:Money(ah))
     F.ven:SetText(ns:Money(ven))
-    F.rate:SetText(n .. " item" .. (n == 1 and "" or "s") .. " · " .. ns:Money(ah / hours, true) .. "/h AH")
+    local _, _, nq = LT:QuestTotals()
+    local bits = n .. " item" .. (n == 1 and "" or "s")
+    if LT:QuestsOn() and nq > 0 then bits = bits .. " · " .. nq .. " quest" .. (nq == 1 and "" or "s") end
+    F.rate:SetText(bits .. " · " .. ns:Money(ah / hours, true) .. "/h")
 end
 
 function LT:Enabled() return ns.settings and ns.settings.lootTracker ~= false end
@@ -140,3 +181,65 @@ local function soon() if F and F:IsShown() and C_Timer then C_Timer.After(0.3, f
 ns:On("LOOT_CLOSED", soon)
 ns:On("CHAT_MSG_MONEY", soon)
 ns:On("CHAT_MSG_LOOT", soon)
+
+---------------------------------------------------------------------------
+-- Quest rewards
+---------------------------------------------------------------------------
+-- Gold comes with QUEST_TURNED_IN. Reward items arrive as "You receive item: [x]."
+-- (the same line vendor purchases print), so only those within a few seconds of a
+-- turn-in count: lines seen just before it wait in a short buffer.
+local QWIN = 3
+local lastTurnIn = -100
+local pending = {}   -- { { t, link, qty } } "receive item" lines waiting for a turn-in
+
+local function toPattern(fmt)
+    if not fmt then return nil end
+    local p = fmt:gsub("%%(%d)%$", "%%"):gsub("[%(%)%.%+%-%*%?%[%]%^%$]", "%%%0")
+    p = p:gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)")
+    return "^" .. p
+end
+local PUSH
+local function parsePushed(msg)
+    if type(msg) ~= "string" or (issecretvalue and issecretvalue(msg)) then return nil end
+    PUSH = PUSH or { multi = toPattern(LOOT_ITEM_PUSHED_SELF_MULTIPLE or "You receive item: %sx%d."),
+                     single = toPattern(LOOT_ITEM_PUSHED_SELF or "You receive item: %s.") }
+    local link, n = msg:match(PUSH.multi)
+    if link then return link, tonumber(n) or 1 end
+    link = msg:match(PUSH.single)
+    if link then return link, 1 end
+end
+LT.ParsePushed = parsePushed
+
+local function addQuestItem(link, qty)
+    local id = link and tonumber(link:match("item:(%d+)"))
+    if not id or not ns.Drops then return end
+    local se = ns.Drops:Session()
+    se.questItems = se.questItems or {}
+    se.questItems[id] = (se.questItems[id] or 0) + (qty or 1)
+end
+
+function LT:OnQuestTurnedIn(questID, xp, money)
+    if not ns.Drops then return end
+    local now = GetTime()
+    local se = ns.Drops:Session()
+    se.quests = (se.quests or 0) + 1
+    se.questCopper = (se.questCopper or 0) + math.max(0, tonumber(money) or 0)
+    lastTurnIn = now
+    for _, p in ipairs(pending) do
+        if now - p.t <= QWIN then addQuestItem(p.link, p.qty) end
+    end
+    pending = {}
+    LT:Update()
+end
+
+function LT:OnPushed(msg)
+    local link, qty = parsePushed(msg)
+    if not link then return end
+    local now = GetTime()
+    if now - lastTurnIn <= QWIN then addQuestItem(link, qty); LT:Update(); return end
+    pending[#pending + 1] = { t = now, link = link, qty = qty }
+    while pending[1] and now - pending[1].t > QWIN do table.remove(pending, 1) end
+end
+
+ns:On("QUEST_TURNED_IN", function(...) pcall(LT.OnQuestTurnedIn, LT, ...) end)
+ns:On("CHAT_MSG_LOOT", function(msg) pcall(LT.OnPushed, LT, msg) end)

@@ -233,6 +233,10 @@ PAGES = {
               local secs = math.max(60, time() - (se.start or time()))
               local sAH, sVen = 0, 0
               if LL then sAH, sVen = LL:Totals({ copper = se.copper, items = se.items }) end
+              local LT = ns.LootTracker
+              local qAH, qVen, nq = 0, 0, 0
+              if LT then qAH, qVen, nq = LT:QuestTotals() end
+              if LT and LT:QuestsOn() then sAH, sVen = sAH + qAH, sVen + qVen end
               local corpses = 0
               for _, m in pairs(se.mobs or {}) do corpses = corpses + (m.corpses or 0) end
               local len = (secs >= 3600 and (math.floor(secs / 3600) .. "h ") or "") .. math.floor(secs % 3600 / 60) .. "m"
@@ -242,6 +246,10 @@ PAGES = {
                   { "PER HOUR", gold(sAH / secs * 3600), "AH value per hour over this " .. len .. " session. A new session starts after 30+ minutes logged out." },
                   { "CORPSES LOOTED", tostring(corpses), "Corpses you looted this session." },
               } }
+              if LT and LT:QuestsOn() and nq > 0 then
+                  items[#items + 1] = { t = "text", text = ("Includes quest rewards: %s AH / %s vendor from %d quest%s (gold and reward items). Turn off under Settings > Loot & wealth.")
+                      :format(gold(qAH), gold(qVen), nq, nq == 1 and "" or "s") }
+              end
               items[#items + 1] = { t = "loothead" }
               local rows, grey = LL and LL:Rows(se.items, true) or {}, nil
               if LL then rows, grey = LL:Rows(se.items, true) end
@@ -699,6 +707,7 @@ PAGES = {
               { t = "check", opt = { key = "lootTracker", label = "Session loot window", desc = "A small window showing the gold, AH value and vendor value you've looted this session. Drag to move, right-click to reset. Also /fw tracker.",
                   get = function() return ns.LootTracker and ns.LootTracker:Enabled() end,
                   set = function(v) if ns.LootTracker then ns.LootTracker:SetShown(v) end end } },
+              { t = "check", opt = { key = "lootTrackerQuests", label = "Count quest rewards", desc = "Add quest gold and quest reward items to the session's AH and vendor value. Hover the window to see loot and quests apart." } },
               { t = "check", opt = { key = "lifeGreys", label = "Drop window: list grey items", desc = "In the drop window's Lifetime tab, list each grey item on its own row. The Loot page always groups them.", default = false, parent = "lifetimeLoot" } },
               { t = "check", opt = { key = "wealth", label = "Track wealth", desc = "Remember each character's gold, bags and bank." } },
           }
