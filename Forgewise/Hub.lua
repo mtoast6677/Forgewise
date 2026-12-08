@@ -153,7 +153,7 @@ PAGES = {
                   { "Luck meter", function() openMeter(true) end },
                   { "Drops for target", function() if ns.DropsUI then ns.DropsUI:ShowTarget() end end },
               } },
-              { t = "text", text = "Left-click the minimap button for this window, right-click it for the luck meter. " ..
+              { t = "text", text = "Left-click the minimap button for this window, right-click it to turn the session loot window and luck meter on or off. " ..
                   Th.AC() .. "/fw help|r lists every chat command." },
           }
       end },
@@ -375,7 +375,7 @@ PAGES = {
                   { "Export backup", function() if ns.Backup then ns.Backup:OpenExport() end end },
                   { "Import backup", function() if ns.Backup then ns.Backup:OpenImport() end end },
               } },
-              { t = "check", opt = { key = "minimap", label = "Minimap button", desc = "Left-click opens Forgewise, right-click the luck meter. Drag it around the minimap." } },
+              { t = "check", opt = { key = "minimap", label = "Minimap button", desc = "Left-click opens Forgewise. Right-click turns the session loot window and luck meter on or off. Drag it around the minimap." } },
               { t = "check", opt = { key = "setupPreviews", label = "Setup: examples and descriptions", desc = "The setup wizard shows an example of each option." } },
               { t = "header", text = "Key bindings" },
               { t = "text", text = "Under " .. Th.AC() .. "Esc > Options > Keybindings > AddOns > Forgewise|r: open Forgewise, luck meter, drops for target, find an item, profession list. None are bound by default." },
@@ -2714,7 +2714,7 @@ function Hub:UpdateMinimap()
         local border = MB:CreateTexture(nil, "OVERLAY"); border:SetSize(53, 53); border:SetPoint("TOPLEFT")
         border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
         MB:SetScript("OnClick", function(_, btn)
-            if btn == "RightButton" then if ns.LuckMeter then ns.LuckMeter:Toggle() end
+            if btn == "RightButton" then Hub:MinimapMenu(MB)
             else Hub:Toggle() end
         end)
         MB:SetScript("OnDragStart", function(self)
@@ -2733,7 +2733,7 @@ function Hub:UpdateMinimap()
             GameTooltip:SetOwner(self, "ANCHOR_LEFT")
             GameTooltip:SetText("Forgewise")
             GameTooltip:AddLine("Left-click: open", 1, 1, 1)
-            GameTooltip:AddLine("Right-click: luck meter", 1, 1, 1)
+            GameTooltip:AddLine("Right-click: session loot / luck meter on or off", 1, 1, 1)
             GameTooltip:AddLine("Drag: move", 0.7, 0.7, 0.7)
             if ns.Wealth and ns.settings.wealth ~= false then
                 local ok, ch, ac = pcall(function() return ns.Wealth:Summary(), ns.Wealth:Account() end)
@@ -2749,6 +2749,57 @@ function Hub:UpdateMinimap()
     end
     placeMinimap()
     MB:Show()
+end
+
+-- Right-click menu: on/off for the small on-screen windows
+Hub.MINIMAP_MENU = {
+    { label = "Session loot",
+      get = function() return ns.LootTracker and ns.LootTracker:Enabled() end,
+      set = function(on) if ns.LootTracker then ns.LootTracker:SetShown(on) end end },
+    { label = "Luck meter",
+      get = function() return ns.LuckMeter and ns.LuckMeter:IsShown() and true or false end,
+      set = function(on)
+          local M = ns.LuckMeter
+          if M and (M:IsShown() and true or false) ~= on then M:Toggle() end
+      end },
+}
+local function menuChanged() ns.settingsVersion = (ns.settingsVersion or 0) + 1; if Hub:IsShown() then Hub:Render() end end
+
+local MM   -- fallback menu when the client has no MenuUtil
+function Hub:MinimapMenu(owner)
+    if MenuUtil and MenuUtil.CreateContextMenu then
+        MenuUtil.CreateContextMenu(owner, function(_, root)
+            root:CreateTitle("Forgewise")
+            for _, it in ipairs(Hub.MINIMAP_MENU) do
+                root:CreateCheckbox(it.label, function() return it.get() end, function() it.set(not it.get()); menuChanged() end)
+            end
+        end)
+        return
+    end
+    if not MM then
+        MM = CreateFrame("Frame", "ForgewiseMinimapMenu", UIParent, "BackdropTemplate")
+        MM:SetFrameStrata("DIALOG"); MM:SetClampedToScreen(true); MM:EnableMouse(true)
+        Th:Window(MM, { kind = "popup" })
+        MM.rows = {}
+        for i, it in ipairs(Hub.MINIMAP_MENU) do
+            local r = CreateFrame("Button", nil, MM)
+            r:SetSize(140, 20); r:SetPoint("TOPLEFT", 6, -6 - (i - 1) * 20)
+            r.box = Th:Check(r); r.box:SetPoint("LEFT", 2, 0)
+            r.t = Th:Text(r, 12, "text"); r.t:SetPoint("LEFT", r.box, "RIGHT", 6, 0); r.t:SetText(it.label)
+            r:SetScript("OnClick", function() it.set(not it.get()); menuChanged(); Hub:MinimapMenu() end)
+            MM.rows[i] = r
+        end
+        MM:SetSize(152, 12 + #Hub.MINIMAP_MENU * 20)
+        MM:SetScript("OnLeave", function(self)
+            C_Timer.After(1.5, function() if self:IsShown() and not self:IsMouseOver() then self:Hide() end end)
+        end)
+    end
+    for i, it in ipairs(Hub.MINIMAP_MENU) do
+        local r = MM.rows[i]
+        if r.box.Set then r.box:Set(it.get() and true or false, true) end
+    end
+    if owner then MM:ClearAllPoints(); MM:SetPoint("TOPRIGHT", owner, "BOTTOMLEFT", 0, 0) end
+    MM:Show()
 end
 
 ns:WhenReady(function() Hub:UpdateMinimap() end)

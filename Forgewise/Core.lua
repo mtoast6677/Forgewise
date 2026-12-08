@@ -1,7 +1,7 @@
 -- Forgewise: core (namespace, events, saved variables, helpers)
 local ADDON, ns = ...
 ns.name = ADDON
-ns.version = "1.0.67"
+ns.version = "1.0.68"
 ns.PATH = "Interface\\AddOns\\" .. ADDON .. "\\"   -- works whatever the folder is called
 ns.ICON = ns.PATH .. "Media\\Icon"   -- 64x64, round, for small spots (minimap, addon list)
 ns.LOGO = ns.PATH .. "Media\\Logo"   -- 256x256 ringed logo
@@ -209,7 +209,7 @@ ns.defaults = {
     dropToast = true,         -- popup with the item when an epic/rare BoE drops
     dropSections = true,      -- drop window: rare drops on top, world drops at the bottom
     lifetimeLoot = true,      -- record everything you loot (Lifetime tab)
-    lootTracker = true,       -- small on-screen window: gold, AH and vendor value looted this session
+    lootTracker = false,      -- small on-screen window: AH and vendor value looted this session (minimap right-click or Settings)
     lifeGreys = false,        -- Lifetime tab: list grey items one by one (off = one "Grey items" row)
     wealth = true,            -- track gold, bags and bank for the Wealth page
     dropSoundEpicChoice = "epic_starfall", -- see LootSounds.CHOICES
@@ -316,7 +316,6 @@ ns.FRESH_DEFAULTS = {
     dropLookup = false,        -- drop window, bag button and mob ratings: off (loot tracking keeps running)
     dropDungeonTab = false,
     flightPins = false,        -- world map flight path pins: off
-    lootTracker = false,       -- session loot window (1.0.67): off until turned on
 }
 
 local function applyDefaults(dst, src)

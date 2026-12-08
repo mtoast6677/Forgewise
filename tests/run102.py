@@ -26,7 +26,8 @@ fresh = run(True, r"""
 """)
 existing = run(False, r"""
   local LT = ns.LootTracker
-  check("existing install: window on", LT:Enabled() == true)
+  check("existing install: window off by default (1.0.68)", LT:Enabled() == false)
+  LT:SetShown(true)
   local F = _G.ForgewiseLootTracker
   check("frame built and shown", F ~= nil and F:IsShown())
   -- fake a session: 1g coins, 3 of item 2589 (AH 50s, vendor 10s)
