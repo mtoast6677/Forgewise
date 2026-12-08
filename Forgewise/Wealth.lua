@@ -174,6 +174,49 @@ function W:Account()
     return out
 end
 
+-- Every item a character (key) or the whole account ("account") holds, most valuable first.
+-- Each: { id, n, bound, unit, value, name, quality, where = { ["Bags"]=n, ["Bank"]=n } or by character }
+-- query: part of the item's name (any case)
+function W:Items(scope, query)
+    local s = store()
+    query = (query or ""):lower()
+    local agg, out = {}, {}
+    local function add(map, bound, where)
+        for id, n in pairs(map or {}) do
+            local k = id .. (bound and "b" or "")
+            local e = agg[k]
+            if not e then e = { id = id, n = 0, bound = bound, where = {} }; agg[k] = e end
+            e.n = e.n + n
+            e.where[where] = (e.where[where] or 0) + n
+        end
+    end
+    local acct = scope == "account"
+    for k, c in pairs(s.chars) do
+        if acct or k == (scope or key()) then
+            local nm = c.name or k
+            add(c.bags, false, acct and nm or "Bags"); add(c.bagsBound, true, acct and nm or "Bags")
+            add(c.bank, false, acct and nm or "Bank"); add(c.bankBound, true, acct and nm or "Bank")
+        end
+    end
+    if acct and s.warband then add(s.warband.items, false, "Warband bank"); add(s.warband.bound, true, "Warband bank") end
+    for _, e in pairs(agg) do
+        local info = ns:ItemInfo(e.id)
+        local d = ns.Drops and ns.Drops:Item(e.id)
+        e.name = (info and info.name) or (d and d.name) or ("item:" .. e.id)
+        e.quality = (info and info.quality) or (d and d.q) or 1
+        if query == "" or e.name:lower():find(query, 1, true) then
+            e.unit = W:Unit(e.id, e.bound)
+            e.value = e.n * e.unit
+            out[#out + 1] = e
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.value ~= b.value then return a.value > b.value end
+        return a.name < b.name
+    end)
+    return out
+end
+
 -- Most valuable stacks: scope "char" or "account"
 function W:TopItems(scope, limit)
     local s = store()

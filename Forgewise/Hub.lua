@@ -206,16 +206,18 @@ PAGES = {
                   return items
               end
               local Wl = ns.Wealth
+              if Hub.wealthView then return Hub:WealthItemsPage(items) end
               local acct = Wl:Account()
               items[#items + 1] = { t = "wealth", char = Wl:Summary(), acct = acct }
               items[#items + 1] = { t = "segtabs", key = "wealthScope", tabs = { { "char", "This character" }, { "account", "Account" } } }
               local wc = Hub:WealthChart()
               if wc then items[#items + 1] = wc end
               items[#items + 1] = { t = "header", text = "Characters" }
+              items[#items + 1] = { t = "text", text = Th:Wrap("dim", "Click a character (or the cards above) to see every item, most valuable first.") }
               items[#items + 1] = { t = "charhead" }
               for _, c in ipairs(acct.chars) do items[#items + 1] = { t = "charrow", c = c } end
               if acct.warband > 0 then
-                  items[#items + 1] = { t = "charrow", c = { name = "Warband bank", gold = 0, bags = 0, bank = acct.warband, total = acct.warband, bankAt = acct.warbandAt } }
+                  items[#items + 1] = { t = "charrow", c = { name = "Warband bank", gold = 0, bags = 0, bank = acct.warband, total = acct.warband, bankAt = acct.warbandAt, warband = true } }
               end
               items[#items + 1] = { t = "actions", buttons = { { "Rescan bags", function() Wl:ScanBags(); Hub:Render() end } } }
               items[#items + 1] = { t = "text", text = "Items count at their AH value after the cut, or vendor price if that's higher or they're soulbound. Bank totals update when you open your bank, so visit a bank once on each character. Equipped gear isn't counted." }
@@ -1711,6 +1713,10 @@ function B.wealth(parent, it)
             c:SetSize(cw, 118); c:SetPoint("TOPLEFT", (i - 1) * (cw + 10), 0)
             c.label = Th:Text(c, 10, "muted"); c.label:SetPoint("TOPLEFT", 12, -10)
             c.total = Th:Text(c, 20, "accentHi"); c.total:SetPoint("TOPLEFT", 12, -26)
+            c:EnableMouse(true)
+            c.hint = Th:Text(c, 10, "dim", "RIGHT"); c.hint:SetPoint("TOPRIGHT", -12, -10); c.hint:SetText("Items >")
+            c:SetScript("OnEnter", function(self) self.hint:SetTextColor(Th:Color("accentHi")) end)
+            c:SetScript("OnLeave", function(self) self.hint:SetTextColor(Th:Color("dim")) end)
             c.lines = {}
             for j = 1, 4 do
                 local l = Th:Text(c, 11, "dim"); l:SetPoint("TOPLEFT", 12, -52 - (j - 1) * 15)
@@ -1738,6 +1744,8 @@ function B.wealth(parent, it)
         { "Bank", ch.bankAt and gold(ch.bank) or Th:Wrap("muted", "visit a bank") },
         { "Gold this session", dtxt },
     })
+    w.cards[1]:SetScript("OnMouseUp", function() Hub.wealthView = ch.key; Hub.wealthQuery = ""; Hub:Render() end)
+    w.cards[2]:SetScript("OnMouseUp", function() Hub.wealthView = "account"; Hub.wealthQuery = ""; Hub:Render() end)
     fill(w.cards[2], "Account  ·  " .. #ac.chars .. (#ac.chars == 1 and " character" or " characters"), ac.total, {
         { "Gold", gold(ac.gold) }, { "Bags", gold(ac.bags) }, { "Bank", gold(ac.bank) },
         ac.warband > 0 and { "Warband bank", gold(ac.warband) } or nil,
@@ -1785,9 +1793,14 @@ function B.charrow(parent, it)
     w.c[5]:SetText(ago(c.at or c.bankAt))
     local me = ns.LootLog and c.key == ns.LootLog.CharKey()
     w.me:SetColorTexture(A[1], A[2], A[3], me and 1 or 0)
+    w:SetScript("OnMouseUp", function()
+        if c.key then Hub.wealthView = c.key elseif c.warband then Hub.wealthView = "account" end
+        Hub.wealthQuery = ""; Hub:Render()
+    end)
     w:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(c.name or "?")
+        GameTooltip:AddLine("Click to see every item, most valuable first", 0.55, 0.55, 0.6)
         GameTooltip:AddDoubleLine("Gold", gold(c.gold), 0.8, 0.8, 0.8, 1, 1, 1)
         GameTooltip:AddDoubleLine("Bags", gold(c.bags), 0.8, 0.8, 0.8, 1, 1, 1)
         GameTooltip:AddDoubleLine("Bank", c.bankAt and gold(c.bank) or "not seen yet", 0.8, 0.8, 0.8, 1, 1, 1)
@@ -1796,6 +1809,88 @@ function B.charrow(parent, it)
     end)
     w:SetScript("OnLeave", function() GameTooltip:Hide() end)
     return w, 22
+end
+
+-- Wealth > a character's (or the account's) items, most valuable first, with search
+function Hub:WealthItemsPage(items)
+    local Wl = ns.Wealth
+    local view = Hub.wealthView
+    local acct = view == "account"
+    local who = view
+    for _, c in ipairs(Wl:Account().chars) do if c.key == view then who = c.name or view end end
+    items[#items + 1] = { t = "actions", buttons = { { "< Back to wealth", function() Hub.wealthView = nil; Hub.wealthQuery = nil; Hub:Render() end } } }
+    items[#items + 1] = { t = "header", text = acct and "Everything on your account" or (who .. "'s items") }
+    items[#items + 1] = { t = "searchbox", hint = "Search items", qkey = "wealthQuery", noSort = true }
+    local rows = Wl:Items(view, Hub.wealthQuery)
+    local total, count = 0, 0
+    for _, r in ipairs(rows) do total = total + r.value; count = count + r.n end
+    items[#items + 1] = { t = "witemhead", count = #rows, total = total, acct = acct }
+    local MAX = 300
+    for i = 1, math.min(#rows, MAX) do items[#items + 1] = { t = "witemrow", r = rows[i], acct = acct } end
+    if #rows > MAX then items[#items + 1] = { t = "text", text = (#rows - MAX) .. " more. Search to narrow it down." } end
+    if #rows == 0 then
+        items[#items + 1] = { t = "text", text = (Hub.wealthQuery or "") ~= "" and ("No items match \"" .. Hub.wealthQuery .. "\".")
+            or "No items recorded yet. Bags update as you play; open your bank once to add it." }
+    end
+    items[#items + 1] = { t = "text", text = "Items count at their AH value after the cut, or vendor price if that's higher or they're soulbound. Equipped gear isn't counted." }
+    return items
+end
+
+local WI_R = { -150, -88, -6 }   -- right edges from the row's right side: qty, each, total
+function B.witemhead(parent, it)
+    local w = acquire("witemhead", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f.sum = Th:Text(f, 10, "dim", "LEFT"); f.sum:SetPoint("TOPLEFT", 6, -2)
+        f.c = {}
+        for i, lbl in ipairs({ "Item", "Qty", "Each", "Value" }) do
+            local t = Th:Text(f, 10, "muted", i == 1 and "LEFT" or "RIGHT")
+            if i == 1 then t:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 30, 2) else t:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", WI_R[i - 1], 2) end
+            t:SetText(lbl); f.c[i] = t
+        end
+        return f
+    end)
+    w:SetParent(parent)
+    w.sum:SetText(("%d item%s · %s"):format(it.count, it.count == 1 and "" or "s", gold(it.total)))
+    return w, 34
+end
+
+function B.witemrow(parent, it)
+    local w = acquire("witemrow", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f:EnableMouse(true)
+        f.hl = Th:Hover(f)
+        f.icon = f:CreateTexture(nil, "ARTWORK"); f.icon:SetSize(20, 20); f.icon:SetPoint("LEFT", 4, 0)
+        f.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+        f.name = Th:Text(f, 12, "none"); f.name:SetPoint("LEFT", 30, 0); f.name:SetPoint("RIGHT", f, "RIGHT", WI_R[1] - 50, 0); f.name:SetWordWrap(false)
+        f.where = Th:Text(f, 9, "muted", "LEFT")
+        f.qty = Th:Text(f, 11, "dim", "RIGHT"); f.qty:SetPoint("RIGHT", f, "RIGHT", WI_R[1], 0)
+        f.each = Th:Text(f, 11, "dim", "RIGHT"); f.each:SetPoint("RIGHT", f, "RIGHT", WI_R[2], 0)
+        f.val = Th:Text(f, 12, "accentHi", "RIGHT"); f.val:SetPoint("RIGHT", f, "RIGHT", WI_R[3], 0)
+        return f
+    end)
+    w:SetParent(parent)
+    local r = it.r
+    w.icon:SetTexture(itemIcon(r.id))
+    local places = {}
+    for k, n in pairs(r.where) do places[#places + 1] = k end
+    table.sort(places)
+    w.name:SetText(r.name .. (r.bound and " |cff777777(soulbound)|r" or ""))
+    w.name:SetTextColor(qcolor(r.quality))
+    w.qty:SetText("x" .. r.n)
+    w.each:SetText(r.unit > 0 and gold(r.unit) or "--")
+    w.val:SetText(r.value > 0 and gold(r.value) or Th:Wrap("muted", "no value"))
+    w:SetScript("OnMouseUp", function() if IsAltKeyDown and IsAltKeyDown() and ns.ShowWowhead then ns.ShowWowhead("item", r.id) end end)
+    w:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetItemByID(r.id)
+        GameTooltip:AddLine(" ")
+        for _, k in ipairs(places) do GameTooltip:AddDoubleLine(k, "x" .. r.where[k], 0.8, 0.8, 0.8, 1, 1, 1) end
+        GameTooltip:AddDoubleLine(r.bound and "Vendor price (soulbound)" or "Each", gold(r.unit), 0.8, 0.8, 0.8, 1, 1, 1)
+        GameTooltip:AddDoubleLine("Total", gold(r.value), 0.8, 0.8, 0.8, 1, 0.82, 0.3)
+        GameTooltip:AddLine("Alt-click: Wowhead", 0.55, 0.55, 0.6)
+        GameTooltip:Show()
+    end)
+    w:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return w, 26
 end
 
 local LP_X = { 42, 330, 400, 450, 540 } -- name, looted, items, runs, last
