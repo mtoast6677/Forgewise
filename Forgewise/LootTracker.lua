@@ -138,10 +138,7 @@ function LT:Update()
     F.time:SetText(duration(secs))
     F.ah:SetText(ns:Money(ah))
     F.ven:SetText(ns:Money(ven))
-    local _, _, nq = LT:QuestTotals()
-    local bits = n .. " item" .. (n == 1 and "" or "s")
-    if LT:QuestsOn() and nq > 0 then bits = bits .. " · " .. nq .. " quest" .. (nq == 1 and "" or "s") end
-    F.rate:SetText(bits .. " · " .. ns:Money(ah / hours, true) .. "/h")
+    F.rate:SetText(ns:Money(ah / hours, true) .. " per hour")
 end
 
 function LT:Enabled() return ns.settings and ns.settings.lootTracker ~= false end

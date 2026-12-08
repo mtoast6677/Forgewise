@@ -44,7 +44,7 @@ existing = run(False, r"""
   check("items counted " .. n, n == 3)
   LT:Update()
   check("window shows AH value", tostring(F.ah.text or (F.ah.GetText and F.ah:GetText()) or ""):find("2") ~= nil)
-  check("rate line per hour", tostring(F.rate.text or (F.rate.GetText and F.rate:GetText()) or ""):find("/h") ~= nil)
+  check("rate line per hour", tostring(F.rate.text or (F.rate.GetText and F.rate:GetText()) or ""):find("per hour") ~= nil)
   D.Values = oldV
   -- right-click resets
   F:GetScript("OnMouseUp")(F, "RightButton")

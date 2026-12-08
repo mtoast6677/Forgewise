@@ -62,7 +62,8 @@ res = L.execute(r"""return function(ns)
   LT:SetShown(true)
   local F = _G.ForgewiseLootTracker
   check("tooltip builds", pcall(function() F:GetScript("OnEnter")(F) end))
-  check("rate line mentions quests", tostring(F.rate.text or ""):find("2 quests") ~= nil)
+  local rate = tostring(F.rate.text or "")
+  check("bottom line is gold per hour only (" .. rate .. ")", rate:find("per hour") ~= nil and not rate:find("item") and not rate:find("quest"))
   -- hub session tab
   ns.Hub.lootTab = "session"
   check("hub session tab renders", pcall(function() ns.Hub:Open("loot") end))
