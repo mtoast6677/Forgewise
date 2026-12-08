@@ -438,7 +438,7 @@ PAGES = {
               items[#items + 1] = { t = "header", text = "3. Sound" }
               local sopts = {}
               for _, c in ipairs(LS.CHOICES) do
-                  if c.group == "Addon (game styles)" or c.group == "Addon (epic)" or c.group == "Addon (rare)" or c.key == "jackpot" or c.own then
+                  if c.group == "Addon (game styles)" or c.group == "Addon (signature)" or c.group == "Addon (epic)" or c.group == "Addon (rare)" or c.key == "jackpot" or c.own then
                       sopts[#sopts + 1] = { c.key, c.label }
                   end
               end

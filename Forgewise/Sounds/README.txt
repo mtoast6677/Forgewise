@@ -16,6 +16,10 @@ The addon comes with its own drop sounds, made from scratch for it:
   drop_chip.ogg      Chiptune Treasure (retro console style)
   drop_coins.ogg     Jackpot Coins (slot machine style)
   drop_synth.ogg     Synth Drop (looter-shooter style)
+  fw_bellstrike.ogg       Bell Strike (tier 1): thump + bell, a fifth above resolves it
+  fw_bellstrike_rise.ogg  Bell Strike + swell (tier 1): same, with a short rising swell first
+  fw_arpeggio.ogg         Rising Arpeggio (epic): three quick notes up a major chord
+  fw_chime.ogg            Clean Chime (rare): one short bell note
   streak_lucky.ogg   Lucky streak fanfare
   streak_unlucky.ogg Unlucky streak "dun, dun, DUNNN"
 

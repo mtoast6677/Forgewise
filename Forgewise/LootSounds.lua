@@ -38,6 +38,12 @@ LS.CHOICES = {
     { key = "drop_coins",    label = "Jackpot Coins",         group = "Addon (game styles)", file = "drop_coins.ogg" },
     { key = "drop_synth",    label = "Synth Drop (shooter)",  group = "Addon (game styles)", file = "drop_synth.ogg" },
     { key = "jackpot",       label = "Tier 1 Fanfare",        group = "Addon (tier 1)", file = "jackpot.ogg" },
+    -- 1.0.69: one signature per tier, built on what makes drops feel meaningful
+    -- (rare, recognizable, rising + consonant, bigger drop = bigger sound)
+    { key = "sig_bell",      label = "Bell Strike (tier 1)",          group = "Addon (signature)", file = "fw_bellstrike.ogg" },
+    { key = "sig_bellrise",  label = "Bell Strike + swell (tier 1)",  group = "Addon (signature)", file = "fw_bellstrike_rise.ogg" },
+    { key = "sig_arpeggio",  label = "Rising Arpeggio (epic)",        group = "Addon (signature)", file = "fw_arpeggio.ogg" },
+    { key = "sig_chime",     label = "Clean Chime (rare)",            group = "Addon (signature)", file = "fw_chime.ogg" },
     { key = "wow_epic",      label = "Epic loot toast", group = "WoW", kit = { "UI_EPICLOOT_TOAST", 31578 } },
     { key = "wow_levelup",   label = "Level up",      group = "WoW", kit = { "LEVELUP", 888 } },
     { key = "wow_ready",     label = "Ready check",   group = "WoW", kit = { "READY_CHECK", 8960 } },
