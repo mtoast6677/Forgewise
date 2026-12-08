@@ -57,7 +57,7 @@ L.execute(r"""return function(ns)
   local S, F = ns.Setup, _G.WoWForDummiesSetup
   -- setup page link
   S:Open(); local page
-  for i = 1, 12 do S:Go(i); if rawget(F.pageTitle, 'text') == 'Loot sounds' then page = i; break end end
+  for i = 1, 12 do S:Go(i); if rawget(F.pageTitle, 'text') == 'Loot alerts' then page = i; break end end
   print('link on Loot sounds page:', F.soundGuideBtn ~= nil, rawget(F.soundGuideBtn.t, 'text'))
   F.soundGuideBtn:GetScript('OnClick')(F.soundGuideBtn)
   local G = _G.WoWForDummiesSoundGuide

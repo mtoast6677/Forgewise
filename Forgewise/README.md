@@ -55,7 +55,7 @@ When a pick is a recipe you don't know yet and a vendor sells it, the row in the
 Each of these can be turned off under **Settings > Professions**: Where to buy (map icon), Vendor info in chat, Ask about directions, Count vendor recipes, Glow suggested recipes at vendors. All start on. Vendor recipes now count in skill-up picks at their vendor price, so a cheap vendor pattern can beat a pricier one from the auction house.
 
 ## Loot filter
-`/fw filter` (or Settings → Loot sounds → Loot filter) decides which drops get a sound and popup.
+`/fw filter` (or Settings → Loot alerts → Loot filter) decides which drops get a sound and popup.
 
 **Presets** (Auto picks by level): **Leveling** below 60, **Endgame** at 60, or **Custom** (your own rules; changing any rule switches to Custom).
 - Both presets: an item your class can use (armor type, weapon type, shields and relics, required level) that's an upgrade for one of your specs gets a **Big alert**; an epic that's **20%+ better** gets the full **Tier 1** celebration, soulbound drops included. The popup shows the gain, e.g. "+24% Shadow".
@@ -63,18 +63,18 @@ Each of these can be turned off under **Settings > Professions**: Where to buy (
 - Endgame: rare BoEs from 5g, tier 1 for chased BiS epics or 300g+, and any tradeable item worth 30g+.
 
 - **Rules:** rare and epic Bind on Equip items, each with its own minimum AH value; tier 1 (the BoE epics people chase, or any BoE epic worth a set amount); and an optional "any tradeable item worth at least X" rule.
-- **Valuable drop:** any tradeable item worth **50g+** on the AH, whatever its quality (a pet, a rare world item, even a white item), gets the epic sound and a "Valuable drop!" popup with its value. The bar is your own setting in every preset: change it in the loot filter or under Settings → Loot sounds. Rare and epic Bind on Equip gear keeps its own rules above. Soulbound items have no AH value, so add those under Your items.
+- **Valuable drop:** any tradeable item worth **50g+** on the AH, whatever its quality (a pet, a rare world item, even a white item), gets the epic sound and a "Valuable drop!" popup with its value. The bar is your own setting in every preset: change it in the loot filter or under Settings → Loot alerts. Rare and epic Bind on Equip gear keeps its own rules above. Soulbound items have no AH value, so add those under Your items.
 - **Your items:** add anything by name or shift-click: a recipe, a mount, a world epic, even soulbound loot. Each one gets an action: **Alert**, **Big alert**, **Tier 1** (the full celebration) or **Ignore** (silence a BoE you don't care about). Your items win over the rules. Test plays exactly what happens when it drops.
 
 ## Drop styles (valuable drops)
-Valuable drops (the 50g+ rule) play in a **drop style**: a sound and animation combo. Pick one under Settings → Loot sounds and press **Preview style**:
+Valuable drops (the 50g+ rule) play in a **drop style**: a sound and animation combo. Pick one under Settings → Loot alerts and press **Preview style**:
 - **Gold Rush** (default): coins rain down, gold glow, shockwave ring and the Jackpot Coins sound. Like slot machines and Diablo's gold pickups.
 - **Loot Beam:** a pillar of light under the popup with spinning rays. Like Diablo III and Path of Exile drop beams.
 - **Big Impact:** the screen darkens and flashes, then a strong shake, a big spark burst and a shockwave. Like Destiny exotics and Path of Exile's mirror drops.
 - **Card Reveal:** darkened screen, rays and a slam. Like opening a card pack.
 - **Arcade:** a chiptune jingle with a light shake. **Neon Drop:** purple glow, sparks and rays with a synth hit. **Subtle:** a soft chime and glow.
 
-**Alert styles:** valuable drops, tier 1 drops, epic drops and rare drops each get their own style on the main Loot sounds page: any preset, **Standard** (the alert's built-in look: the tier 1 celebration, or the sound plus the epic/rare popup), or your own.
+**Alert styles:** valuable drops, tier 1 drops, epic drops and rare drops each get their own style on the main Loot alerts page: any preset, **Standard** (the alert's built-in look: the tier 1 celebration, or the sound plus the epic/rare popup), or your own.
 
 **Advanced: build your own** works in steps: (1) pick the alert you're changing, (2) optionally copy a preset or **Standard** as your starting point (Standard keeps the alert's built-in animation exactly, the tier 1 celebration or the epic/rare popup, so you can give it your own sound; **Build my own animation** switches to the effects instead), then (3) set the sound and (4) mix the colour, edge glow, shake, sparks, coin shower, light beam, rays, shockwave, popup slam, screen flash and darkening. Under **Also use this alert for**, tick other alerts to have them play exactly the alert you're editing (for example, epic drops getting your tier 1 celebration); they follow any later change. Each alert keeps its own custom style; **Back to standard** undoes it, and **Reset to defaults** on the main page puts tier 1, epic and rare (or everything) back to their original look. WoW doesn't let addons move the 3D view, so the shake moves the popup and the effects layer.
 
@@ -82,7 +82,7 @@ Valuable drops (the 50g+ rule) play in a **drop style**: a sound and animation c
 - **Streaks:** lucky streaks get a brass fanfare, a green glow around the screen edges, a burst of sparks and golden rays spinning behind the star. Unlucky streaks get a heavy "dun, dun, DUNNN", two red heartbeat pulses, a shake and falling embers. Rarer streaks get bigger effects.
 - **BoE drops:** the drop popup glows in the item's colour with a burst of sparks; epics also get spinning rays.
 - **Tier 1 drops:** the BoE epics people chase in WoW Forever (pre-raid best-in-slot world drops like Mindtear Band and The Lion Horn of Stormwind), any BoE epic worth 300g+ (adjustable), **mounts** (soulbound too, like Deathcharger's Reins) and **legendary** items get their own celebration (mounts and legendaries can each be turned off in the loot filter): its own sound (Card Reveal by default, pick any in the dropdown) with a huge hit and a choir, a pillar of light, a white flash, shockwaves and a shower of sparks. Click to close.
-- `/fw fx lucky`, `unlucky`, `rare`, `epic` or `jackpot` previews them. Each can be turned off in Settings (Roll luck and Loot sounds). With reduced motion on, the sparks, shakes and spins are skipped.
+- `/fw fx lucky`, `unlucky`, `rare`, `epic` or `jackpot` previews them. Each can be turned off in Settings (Roll luck and Loot alerts). With reduced motion on, the sparks, shakes and spins are skipped.
 
 ## Found a bug?
 `/fw bug` (or Settings → General → Report a bug) builds a report with your description, the Forgewise and WoW versions, your level, class, specs and professions, key settings, other addons, and any errors Forgewise caught this session. No character or account names. Copy it and paste it into a new issue at https://github.com/mtoast6677/forgewise/issues (the button in the window shows the link).
@@ -183,14 +183,14 @@ Prices are cached until Auctionator's data changes, and gear comparisons until y
 - **Player tooltips:** hover a player to see their ratings, like GearScore. For players without the addon you get an estimate from rolls you've seen them make, marked "(est.)".
 - **Meter:** pick "Luck MMR" in the dropdown. The meter window can be resized from its bottom-right corner (right-click the corner to go back to auto size), scrolls with the mouse wheel, and can be locked (⚙ menu or `/luck lock`).
 
-## Setup (v0.11)
-- **First login** opens a setup window, with one page per feature: Specs, Professions, Auction House, Gear upgrades, Roll luck, Luck MMR, World map.
-- Every option starts at the recommended setting (checked = on). Uncheck an option to turn that feature off. Options that depend on another one grey out when that one is off.
-- **Previews:** hover an option to see a live example of what it does, plus a description. Some previews have a button to trigger the real popup or sound. You can turn previews off on the first page for a compact checklist.
-- **Skip setup** keeps everything at the recommended defaults.
+## Setup
+- **First login** opens a short setup with **one checkbox per feature**: Specs, **Loot alerts**, **Professions** (with **Recipe vendors**), **Roll luck**, **Lookup drops** and **World map**. Each page shows an example of what the feature does; Loot alerts plays a miniature tier 1 celebration with its sound right in the example box.
+- A feature's checkbox turns on all of its settings at the recommended values, or turns them all off. Every detail can be fine-tuned later in `/fw settings`, where each option with an example has an **Example >** link.
+- **Recommended for a new install:** loot alerts on; professions and recipe vendors on; Auction House price sharing on, Disenchant tab off, disenchant values on tooltips only for enchanters; gear upgrade tooltips off; luck popups and MMR tooltips off (roll luck and Luck MMR are still tracked); drop lookup off (loot tracking, wealth and Luck MMR keep running in the background); world map pins off. Auction House, gear upgrades, Luck MMR and the drop window's extras have no setup page.
+- **Updating keeps your settings:** these defaults only apply to a brand-new install. Anyone who already has Forgewise keeps every setting exactly as it was.
+- **Skip setup** keeps the recommended settings.
 - **Specs:** pick the specs you play. Gear upgrade lines are then scored per spec. Specs that value gear the same share one line (Arms/Fury). Specs that don't get separate lines (Fire and Frost Mage). Your own school's spell damage counts the same as plain spell damage, so +Shadow is worth the same as +spell damage for a Shadow Priest. Specs are saved per character, and a new character gets just the spec picker.
 - `/fw setup` runs setup again. `/fw specs` changes specs only.
-- New switches: **Highlight at the trainer** (separate from recipe highlighting) and **Disenchant tab** on/off.
 
 ## Backup / move between computers (v0.12)
 - `/fw export` shows a code, already selected, with your settings, roll history, Luck MMR, tracked items, and the current character's specs and rolls. Copy it and keep it somewhere safe.
@@ -201,8 +201,8 @@ Prices are cached until Auctionator's data changes, and gear comparisons until y
 
 ## Loot drop sounds (v0.14)
 - A sound plays the moment an epic or rare Bind on Equip item drops (loot window or group roll), once per item.
-- Pick each tier's sound in a dropdown (`/fw setup` > Loot sounds). The choices are three original epic sounds (Radiant Bell, Temple Gong, Starfall), three rare ones (Silver Clink, Crystal Chime, Coin Toss), a few WoW sounds, or your own files (`epic.ogg`, `rare.ogg`, `custom1.ogg`, `custom2.ogg`). Add your own `Sounds/epic.ogg` and `Sounds/rare.ogg` to replace them. `Sounds/README.txt` explains how to take them from a NeverSink/FilterBlade Path of Exile loot filter. Fully restart WoW after adding files.
-- `/fw sounds` toggles all drop sounds, `/fw sounds epic|rare` toggles one tier, and `/fw sounds test epic|rare` plays one. **Simulate rare / epic / tier 1 drop** (Settings → Loot sounds) or `/fw sounds sim rare|epic|tier1` plays the whole thing a real drop gets with your settings: sound, popup, glow and sparks. They're also in `/fw setup` under Loot sounds.
+- Pick each tier's sound under Settings → Loot alerts → Sounds. The choices are three original epic sounds (Radiant Bell, Temple Gong, Starfall), three rare ones (Silver Clink, Crystal Chime, Coin Toss), a few WoW sounds, or your own files (`epic.ogg`, `rare.ogg`, `custom1.ogg`, `custom2.ogg`). Add your own `Sounds/epic.ogg` and `Sounds/rare.ogg` to replace them. `Sounds/README.txt` explains how to take them from a NeverSink/FilterBlade Path of Exile loot filter. Fully restart WoW after adding files.
+- `/fw sounds` toggles all drop sounds, `/fw sounds epic|rare` toggles one tier, and `/fw sounds test epic|rare` plays one. **Simulate rare / epic / tier 1 drop** (Settings → Loot alerts) or `/fw sounds sim rare|epic|tier1` plays the whole thing a real drop gets with your settings: sound, popup, glow and sparks.
 
 ## Lookup drops (v0.17)
 - **Bag button** on your target's portrait, or anywhere on screen if you set it to free. Click it for your target's drops, or right-click to search which mobs drop an item. `/drops` and `/drops <item name>` do the same.
@@ -250,9 +250,9 @@ Prices are cached until Auctionator's data changes, and gear comparisons until y
 - **Gear:** your specs and stat priorities.
 - **Flight paths:** unlearned flight masters on your continent.
 
-**Settings** (the button at the top of the left menu, or `/fw settings`) holds only settings: General, Professions, Auction House, Gear upgrades, Roll luck, Loot sounds, Lookup drops, Loot & wealth, World map, Appearance and Integrations. The search box searches settings.
+**Settings** (the button at the top of the left menu, or `/fw settings`) holds only settings: General, Loot alerts, Professions, Auction House, Gear upgrades, Roll luck, Lookup drops, Loot & wealth, World map, Appearance and Integrations. The search box searches settings.
 
-**Window size:** drag the grip in the bottom-right corner to resize the window (it remembers the size). **Size: unlocked/locked** next to it locks the size so it can't be changed by accident; right-click it to go back to the default size. Loot sounds is laid out as Which drops → Valuable drop style → Sounds → Try it → Options.
+**Window size:** drag the grip in the bottom-right corner to resize the window (it remembers the size). **Size: unlocked/locked** next to it locks the size so it can't be changed by accident; right-click it to go back to the default size. Loot alerts is laid out as Which drops → Valuable drop style → Sounds → Try it → Options.
 
 ## Drop data sources (v0.23)
 - Drop rates come only from the bundled databases by default. CMaNGOS classic-db is cross-checked with the VMaNGOS world database: where both list a drop and agree within 2x, the rates are averaged; where they disagree, CMaNGOS is kept. 168 mobs only VMaNGOS has are added.

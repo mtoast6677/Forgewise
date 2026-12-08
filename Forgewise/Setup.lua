@@ -760,8 +760,8 @@ local PAGES = {
         { key = "streakFx", label = "Streak effects", desc = "Lucky: the screen edges glow green, sparks burst, golden rays spin behind the star. Unlucky: two red heartbeat pulses, the popup shakes, embers fall. Rarer streaks get bigger effects.", parent = "streakPopups" },
         { key = "watchAlerts", label = "Tracked item alerts", desc = "Star an item from the meter's search box and you'll get a popup whenever it drops.", parent = "rolls" },
     } },
-    { key = "lootsounds", title = "Loot sounds", intro = "A sound the moment a valuable Bind on Equip item drops, before anyone rolls.", options = {
-        { key = "dropSounds", label = "BoE drop sounds", desc = "Plays a sound when an epic or rare Bind on Equip item shows up in a loot window or comes up for a group roll. One sound per drop; the best item decides which. Fine-tune it in the loot filter (/fw filter): Leveling and Endgame presets picked by your level (usable upgrades alert; big epic upgrades get Tier 1), minimum values, your own wanted items, items to ignore." },
+    { key = "lootsounds", title = "Loot alerts", intro = "A sound and animation the moment a valuable item drops, before anyone rolls.", options = {
+        { key = "dropSounds", label = "Loot alerts", desc = "Plays a sound when an epic or rare Bind on Equip item shows up in a loot window or comes up for a group roll. One sound per drop; the best item decides which. Fine-tune it in the loot filter (/fw filter): Leveling and Endgame presets picked by your level (usable upgrades alert; big epic upgrades get Tier 1), minimum values, your own wanted items, items to ignore." },
         { key = "dropSoundEpic", label = "Epic (purple) BoEs", parent = "dropSounds", desc = "Pick the sound in the dropdown: Starfall by default, or other sounds made for this addon, a few WoW sounds, or your own file. Picking one plays it." },
         { key = "dropToast", label = "Drop popup", parent = "dropSounds", desc = "A popup with the item, its icon and its AH value when an epic or rare BoE drops, solo or in a group: the screen edges glow in the item's colour and sparks burst (epics also get spinning rays). Click it to dismiss." },
         { key = "jackpotFx", label = "Tier 1 drop celebration", parent = "dropSounds", desc = "Pick its sound in the dropdown (Card Reveal by default, Tier 1 Fanfare, any other sound, or your own tier1.ogg). For the BoE epics people chase (Mindtear Band, Lion Horn of Stormwind and other pre-raid best-in-slot world drops) or any BoE epic worth 300g+: its own big sound, a pillar of light, a white flash, shockwaves and a shower of sparks. Click to close." },
@@ -782,7 +782,7 @@ local PAGES = {
         { key = "dropHighlight", label = "Highlight drops I care about", parent = "dropLookup", desc = "Marks drops that are gear upgrades for your specs (green ^), reagents for your recipes (blue R), or items you're tracking in the luck meter (gold *)." },
         { key = "dropTooltip", label = "Worth-killing rating on mobs", parent = "dropLookup", desc = "Mob tooltips show loot value per kill (and per minute once you've killed a few), rated great / good / average / poor against a typical mob of that level, both at AH prices (vendor if higher)." },
         { key = "dropSections", label = "Rare and world drop sections", parent = "dropLookup", desc = "Drops only a handful of mobs have (a dungeon's pool, a boss's own loot) are listed first under Rare drops; drops that come from mobs all over the world go last under World drops." },
-        { key = "lifetimeLoot", label = "Lifetime loot (tab)", parent = "dropLookup", desc = "Records everything you loot: AH value, vendor value and coins, best loot first, by item or by mob, for this character or your whole account." },
+        { key = "lifetimeLoot", label = "Loot tracking", desc = "Records everything you loot (kept on even with the drop window off: AH value, vendor value and coins, best loot first, by item or by mob, for this character or your whole account." },
         { key = "lifeGreys", label = "Lifetime: list grey items", parent = "lifetimeLoot", desc = "Off: all grey items are one row with their total vendor value. On: each grey item gets its own row." },
         { key = "dropBlend", label = "Blend my own loot into drop rates", parent = "dropLookup", desc = "Off (recommended): drop rates come only from the bundled classic databases, the same for everyone. On: rates slowly shift toward what you (and other addon users, if sharing is on) actually loot in Forever. Your own loot always shows in the Lifetime tab either way." },
         { key = "dropShare", label = "Share drop data", parent = "dropBlend", desc = "Swaps what drops from corpses with other Forgewise users in your group and guild, once a minute over the hidden addon channel. Builds accurate Forever rates much faster." },
@@ -801,6 +801,230 @@ local PAGES = {
 }
 S.PAGES = PAGES -- the hub's settings pages reuse these options
 
+---------------------------------------------------------------------------
+-- The setup wizard: one checkbox per feature (1.0.65). Each feature switches a group of
+-- settings: on = the recommended values, off = all off. Every single option stays in
+-- Settings (/fw settings). Auction House, gear tooltips, Luck MMR and the drop window's
+-- extras have no page: they run on their recommended settings in the background.
+---------------------------------------------------------------------------
+local FEATURES = {
+    { key = "lootalerts", title = "Loot alerts", label = "Loot alerts",
+      intro = "A sound and an animation the moment something worth having drops: rare and epic BoEs, valuable items, mounts, legendaries and the big pre-raid epics people chase.",
+      desc = "The best drop decides the alert. Tier 1 drops get the full celebration shown here. Pick styles, sounds and which drops count in Settings > Loot alerts and the loot filter (/fw filter).",
+      keys = { "dropSounds", "dropToast", "jackpotFx", "dropSoundEpic", "dropSoundRare" }, preview = "lootAlertsMini" },
+    { key = "professions", title = "Professions", label = "Profession helper",
+      intro = "What to craft next, for profit and for skill, right in the profession and trainer windows.",
+      desc = "A picks panel beside the profession window, glows on the recipes worth making, the cheapest skill-ups from your Auctionator prices, a leveling route, and suggestions at the trainer.",
+      keys = { "showPanel", "highlight", "ourPicks", "pickUseful", "pickDisenchant", "guides", "trainerHighlight", "includeLearnable" },
+      previews = { { "showPanel", "Picks panel" }, { "ourPicks", "Cheapest skill-up" }, { "guides", "Leveling route" }, { "trainerHighlight", "At the trainer" } } },
+    { key = "vendors", title = "Professions", label = "Recipe vendors", parent = "professions", page = "professions",
+      desc = "Recipes vendors sell count in suggestions, a map icon shows where to buy them, and suggested recipes glow while a vendor is open.",
+      keys = { "vendorRecipePicks", "vendorMapButton", "vendorChatInfo", "vendorAskDirections", "merchantGlow" },
+      previews = { { "vendorMapButton", "Where to buy" }, { "merchantGlow", "At the vendor" } } },
+    { key = "luck", title = "Roll luck", label = "Luck popups and MMR on tooltips",
+      intro = "Your group's roll luck is always tracked in the background (/luck opens the meter). This adds the popups and tooltips.",
+      desc = "A popup when someone hits a lucky or unlucky streak, alerts for items you're tracking, and each player's Luck MMR on their tooltip.",
+      keys = { "streakPopups", "watchAlerts", "mmrTooltip" }, allOn = true,
+      previews = { { "streakFx", "Streak popups" }, { "mmrTooltip", "MMR on tooltips" } } },
+    { key = "drops", title = "Lookup drops", label = "Lookup drops",
+      intro = "What your target drops and what a kill is worth. Your loot is tracked either way.",
+      desc = "A bag button on your target with its drops and rates, value per kill, and a worth-killing rating on mob tooltips.",
+      keys = { "dropLookup" },
+      previews = { { "dropLookup", "Drop window" }, { "dropButton", "Bag button" }, { "dropTooltip", "Mob ratings" } } },
+    { key = "map", title = "World map", label = "Unlearned flight paths",
+      intro = "Help finding flight paths.",
+      desc = "Pins on the world map for every flight master you haven't discovered yet.",
+      keys = { "flightPins", "flightNeutral" }, previews = { { "flightPins", "Flight path pins" } } },
+}
+S.FEATURES = FEATURES
+local FEATURE = {}
+for _, f in ipairs(FEATURES) do FEATURE[f.key] = f end
+
+-- Is a feature on? (its first setting)
+function S:FeatureOn(fkey)
+    local f = FEATURE[fkey]
+    return f and ns.settings[f.keys[1]] ~= false or false
+end
+-- Turn a feature on (recommended values) or off (everything in it off)
+function S:SetFeature(fkey, on)
+    local f = FEATURE[fkey]
+    if not f then return end
+    for i, k in ipairs(f.keys) do
+        local v = false
+        if on then
+            if i == 1 or f.allOn then v = true
+            else v = ns.defaults[k]; if v == nil then v = true end end
+        end
+        ns.settings[k] = v
+    end
+    ns.settingsVersion = (ns.settingsVersion or 0) + 1
+end
+
+-- Wizard pages: welcome, specs, the features, done
+local WP = { { key = "welcome", title = "Welcome" }, { key = "specs", title = "Your specs" } }
+do
+    local byPage = {}
+    for _, f in ipairs(FEATURES) do
+        local pk = f.page or f.key
+        if not byPage[pk] then
+            byPage[pk] = { key = pk, title = f.title, intro = f.intro, options = {} }
+            WP[#WP + 1] = byPage[pk]
+        end
+        local o = { key = "feat_" .. f.key, feature = f.key, label = f.label, desc = f.desc,
+            parent = f.parent and ("feat_" .. f.parent) or nil }
+        table.insert(byPage[pk].options, o)
+    end
+    WP[#WP + 1] = { key = "done", title = "All set" }
+end
+S.WIZARD = WP
+
+-- A feature's example: its own preview, or its options' examples taking turns.
+local function carousel(f, items)
+    local slides = {}
+    for i, it in ipairs(items) do
+        local c = CreateFrame("Frame", nil, f); c:SetAllPoints()
+        if P[it[1]] then P[it[1]](c) end
+        c:Hide()
+        slides[i] = c
+    end
+    local tag = txt(f, 10); tag:SetPoint("TOPRIGHT", -6, -4); tag:SetTextColor(0.75, 0.75, 0.8)
+    local i, t = 0, 99
+    local function show(n)
+        i = (n - 1) % #slides + 1
+        for j, c in ipairs(slides) do c:SetShown(j == i) end
+        tag:SetText(#slides > 1 and (items[i][2] .. "  |cff888888" .. i .. "/" .. #slides .. "|r") or "")
+        t = 0
+    end
+    f:SetScript("OnShow", function() show(1) end)
+    f:SetScript("OnUpdate", function(_, e)
+        t = t + (e or 0)
+        if t > 4 and #slides > 1 then show(i + 1) end
+    end)
+    show(1)
+end
+
+-- The tier 1 celebration in miniature, inside the example box, with the default tier 1 sound.
+P.lootAlertsMini = function(f)
+    local MED = (ns.PATH or "Interface\\AddOns\\Forgewise\\") .. "Media\\"
+    local W, Hh = PREVIEW_W, PREVIEW_H
+    local bg = f:CreateTexture(nil, "BACKGROUND"); bg:SetAllPoints(); bg:SetColorTexture(0.02, 0.02, 0.03, 1)
+    local function tex(file, layer, blend)
+        local t = f:CreateTexture(nil, layer or "ARTWORK")
+        t:SetTexture(MED .. file); if blend then t:SetBlendMode(blend) end
+        t:SetAlpha(0)
+        return t
+    end
+    local GOLD = { 1, 0.82, 0.34 }
+    local cx, cy = W / 2, Hh / 2 + 18
+    local beam = tex("FX_Beam", "BORDER", "ADD"); beam:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
+    beam:SetPoint("BOTTOM", f, "BOTTOMLEFT", cx, 0); beam:SetWidth(70)
+    local glow = tex("FX_Glow", "BORDER", "ADD"); glow:SetVertexColor(GOLD[1], GOLD[2], GOLD[3]); glow:SetSize(150, 150)
+    glow:SetPoint("CENTER", f, "BOTTOMLEFT", cx, cy)
+    local rays = tex("FX_Rays", "ARTWORK", "ADD"); rays:SetVertexColor(GOLD[1], GOLD[2], GOLD[3]); rays:SetSize(170, 170)
+    rays:SetPoint("CENTER", f, "BOTTOMLEFT", cx, cy)
+    local ring = tex("FX_Ring", "ARTWORK", "ADD"); ring:SetVertexColor(1, 0.9, 0.6)
+    ring:SetPoint("CENTER", f, "BOTTOMLEFT", cx, cy)
+    local icon = f:CreateTexture(nil, "OVERLAY"); icon:SetSize(40, 40); icon:SetPoint("CENTER", f, "BOTTOMLEFT", cx, cy)
+    icon:SetTexture((C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(20632)) or "Interface\\Icons\\INV_Jewelry_Ring_37")
+    icon:SetTexCoord(0.07, 0.93, 0.07, 0.93); icon:SetAlpha(0)
+    local frame = f:CreateTexture(nil, "OVERLAY", nil, -1); frame:SetSize(46, 46); frame:SetPoint("CENTER", icon); frame:SetColorTexture(0.64, 0.21, 0.93, 1); frame:SetAlpha(0)
+    local banner = txt(f, 13); banner:SetPoint("BOTTOM", f, "BOTTOMLEFT", cx, cy + 56); banner:SetText("|cffffd257T I E R   1   D R O P|r"); banner:SetAlpha(0)
+    local name = txt(f, 13); name:SetPoint("TOP", f, "BOTTOMLEFT", cx, cy - 30); name:SetText("|cffa335ee[Mindtear Band]|r"); name:SetAlpha(0)
+    local sub = txt(f, 10); sub:SetPoint("TOP", name, "BOTTOM", 0, -3); sub:SetText("|cffb0b0b8Pre-raid best in slot  ·  ~520g|r"); sub:SetAlpha(0)
+    local flash = f:CreateTexture(nil, "OVERLAY", nil, 7); flash:SetAllPoints(); flash:SetColorTexture(1, 1, 1, 1); flash:SetAlpha(0)
+    local sparks = {}
+    for k = 1, 14 do
+        local sp = tex("FX_Spark", "OVERLAY", "ADD"); sp:SetVertexColor(1, 0.85, 0.45); sp:SetSize(10, 10)
+        local a = (k / 14) * math.pi * 2 + (k % 3) * 0.3
+        sparks[k] = { t = sp, vx = math.cos(a) * (70 + (k % 4) * 18), vy = math.sin(a) * (70 + (k % 4) * 18) + 30 }
+    end
+    local replay = button(f, "Play again", 90); replay:SetPoint("BOTTOMRIGHT", -6, 6)
+    local HIT = (ns.LootSounds and ns.LootSounds.HIT and ns.LootSounds.HIT.drop_reveal) or 0.82
+    local t, running = 0, false
+    local function start(withSound)
+        t, running = 0, true
+        if withSound and ns.LootSounds and ns.LootSounds.Preview then ns.LootSounds:Preview("drop_reveal", true) end
+    end
+    replay:SetScript("OnClick", function() start(true) end)
+    f:SetScript("OnShow", function() start(true) end)
+    f:SetScript("OnHide", function() running = false end)
+    f:SetScript("OnUpdate", function(_, e)
+        if not running then return end
+        t = t + (e or 0.016)
+        local END = HIT + 4.2
+        local fade = t > END and math.max(0, 1 - (t - END) / 0.8) or 1
+        -- build-up: the beam rises and the glow swells
+        local b = math.min(1, t / HIT)
+        beam:SetHeight(math.max(1, Hh * b)); beam:SetAlpha((0.25 + 0.55 * b) * fade)
+        glow:SetAlpha(0.6 * b * fade)
+        if t < HIT then
+            icon:SetAlpha(0); frame:SetAlpha(0); banner:SetAlpha(0); name:SetAlpha(0); sub:SetAlpha(0); rays:SetAlpha(0); ring:SetAlpha(0)
+            flash:SetAlpha(0)
+            for _, s2 in ipairs(sparks) do s2.t:SetAlpha(0) end
+            return
+        end
+        -- the hit
+        local h = t - HIT
+        flash:SetAlpha(math.max(0, 0.55 - h * 1.6))
+        local pop = h < 0.18 and (0.6 + h / 0.18 * 0.55) or math.max(1, 1.15 - (h - 0.18) * 0.8)
+        icon:SetSize(40 * pop, 40 * pop); frame:SetSize(46 * pop, 46 * pop)
+        icon:SetAlpha(fade); frame:SetAlpha(fade)
+        rays:SetAlpha(0.7 * math.min(1, h * 3) * fade); rays:SetRotation(h * 0.6)
+        local rs = 20 + h * 260
+        ring:SetSize(rs, rs); ring:SetAlpha(math.max(0, 0.9 - h * 1.2))
+        banner:SetAlpha(math.min(1, h * 2.5) * fade); name:SetAlpha(math.min(1, (h - 0.15) * 2.5) * fade); sub:SetAlpha(math.min(1, (h - 0.3) * 2.5) * fade)
+        for _, s2 in ipairs(sparks) do
+            local x = cx + s2.vx * h
+            local y = cy + s2.vy * h - 90 * h * h
+            s2.t:ClearAllPoints(); s2.t:SetPoint("CENTER", f, "BOTTOMLEFT", x, y)
+            s2.t:SetAlpha(math.max(0, 1 - h / 1.6) * fade)
+        end
+        if t > END + 0.8 then running = false end
+    end)
+end
+
+-- Examples for the options in Settings: an "Example" link on each checkbox that has one
+-- opens it in a small window beside the settings.
+function S:HasExample(key) return key ~= nil and P[key] ~= nil end
+local EX
+function S:ShowExample(key, label, desc, anchor)
+    if not P[key] then return end
+    if not EX then
+        EX = CreateFrame("Frame", nil, UIParent, "BackdropTemplate"); Th:Window(EX)
+        EX:SetSize(PREVIEW_W + 24, PREVIEW_H + 120)
+        EX:SetFrameStrata("FULLSCREEN_DIALOG"); EX:SetToplevel(true); EX:EnableMouse(true)
+        EX:SetMovable(true); EX:RegisterForDrag("LeftButton"); EX:SetClampedToScreen(true)
+        EX:SetScript("OnDragStart", EX.StartMoving); EX:SetScript("OnDragStop", EX.StopMovingOrSizing)
+        _G.WoWForDummiesExample = EX
+        if UISpecialFrames then table.insert(UISpecialFrames, "WoWForDummiesExample") end
+        EX.title = txt(EX, 13); EX.title:SetPoint("TOPLEFT", 12, -10); Th:Style(EX.title, 13, "accentHi")
+        local x = button(EX, "x", 22); x:SetPoint("TOPRIGHT", -8, -8); x:SetScript("OnClick", function() EX:Hide() end)
+        EX.host = CreateFrame("Frame", nil, EX, "BackdropTemplate"); Th:Paint(EX.host, "inset")
+        EX.host:SetPoint("TOPLEFT", 12, -36); EX.host:SetSize(PREVIEW_W, PREVIEW_H); EX.host:SetClipsChildren(true)
+        EX.desc = txt(EX, 11); Th:Style(EX.desc, 11, "text"); EX.desc:SetPoint("TOPLEFT", EX.host, "BOTTOMLEFT", 2, -8); EX.desc:SetWidth(PREVIEW_W - 4)
+        EX:SetScript("OnHide", function() if EX.canvas then EX.canvas:Hide() end end)
+    end
+    if EX.canvas then EX.canvas:Hide(); EX.canvas:SetParent(nil) end
+    local c = CreateFrame("Frame", nil, EX.host); c:SetAllPoints()
+    P[key](c)
+    EX.canvas = c
+    EX.title:SetText(label or "Example")
+    EX.desc:SetText(desc or "")
+    local dh = EX.desc:GetStringHeight() or 40
+    if not dh or dh <= 0 then dh = 40 end
+    EX:SetHeight(PREVIEW_H + 56 + dh)
+    EX:ClearAllPoints()
+    if anchor then EX:SetPoint("TOPLEFT", anchor, "TOPRIGHT", 8, 0) else EX:SetPoint("CENTER") end
+    EX:Show(); EX:Raise(); c:Show()
+end
+
+-- Wizard examples for each feature
+for _, ft in ipairs(FEATURES) do
+    local key = "feat_" .. ft.key
+    if ft.preview then P[key] = P[ft.preview]
+    elseif ft.previews then P[key] = function(c) carousel(c, ft.previews) end end
+end
+
 
 ---------------------------------------------------------------------------
 -- "Use your own sounds" guide: a popup with Windows / Mac tabs.
@@ -812,14 +1036,14 @@ local SOUND_GUIDE = {
         { "2. Convert them to .ogg", "WoW only plays Ogg Vorbis files. In the free app |cffffd100Audacity|r: File > Open the sound, then |cffffd100File > Export Audio|r and pick |cffffd100Ogg Vorbis|r." },
         { "3. Name them", "Divine Orb sound: |cffffd100epic.ogg|r     Chaos Orb sound: |cffffd100rare.ogg|r   (lowercase). Two more slots for anything else: |cffffd100custom1.ogg|r, |cffffd100custom2.ogg|r." },
         { "4. Put them in the addon's Sounds folder", "In the Battle.net app, click the gear next to |cffffd100Play|r > |cffffd100Show in Explorer|r. Then open |cffffd100_<version>_\\Interface\\AddOns\\Forgewise\\Sounds|r and copy both files there." },
-        { "5. Restart WoW, then pick them", "Exit the game and start it again (|cffffd100/reload|r isn't enough for new sound files). Then in |cffffd100/fw setup > Loot sounds|r, choose |cffffd100Your own: epic.ogg|r in the epic dropdown and |cffffd100rare.ogg|r in the rare one (and |cffffd100tier1.ogg|r for tier 1 drops)." },
+        { "5. Restart WoW, then pick them", "Exit the game and start it again (|cffffd100/reload|r isn't enough for new sound files). Then in |cffffd100/fw settings > Loot alerts|r, pick |cffffd100Your own: epic.ogg|r for epic drops and |cffffd100rare.ogg|r for rare ones (and |cffffd100tier1.ogg|r for tier 1 drops)." },
     },
     Mac = {
         { "1. Find the sound files", "In Path of Exile: |cffffd100Options > Game > Open filter folder|r. Or in Finder press |cffffd100Cmd+Shift+G|r and go to |cffffd100~/Documents/My Games/Path of Exile|r.\nOpen your NeverSink/FilterBlade |cffffd100.filter|r file in TextEdit, press |cffffd100Cmd+F|r and search for |cffffd100Divine Orb|r. In that section, the |cffffd100CustomAlertSound|r line names its sound file (it's in the same folder). Do the same for |cffffd100Chaos Orb|r." },
         { "2. Convert them to .ogg", "WoW only plays Ogg Vorbis files. In the free app |cffffd100Audacity|r for Mac: File > Open the sound, then |cffffd100File > Export Audio|r and pick |cffffd100Ogg Vorbis|r." },
         { "3. Name them", "Divine Orb sound: |cffffd100epic.ogg|r     Chaos Orb sound: |cffffd100rare.ogg|r   (lowercase). Two more slots for anything else: |cffffd100custom1.ogg|r, |cffffd100custom2.ogg|r." },
         { "4. Put them in the addon's Sounds folder", "In the Battle.net app, click the gear next to |cffffd100Play|r > |cffffd100Show in Finder|r. Then open |cffffd100_<version>_/Interface/AddOns/Forgewise/Sounds|r and copy both files there." },
-        { "5. Restart WoW, then pick them", "Quit with |cffffd100Cmd+Q|r and open it again (|cffffd100/reload|r isn't enough for new sound files). Then in |cffffd100/fw setup > Loot sounds|r, choose |cffffd100Your own: epic.ogg|r in the epic dropdown and |cffffd100rare.ogg|r in the rare one (and |cffffd100tier1.ogg|r for tier 1 drops)." },
+        { "5. Restart WoW, then pick them", "Quit with |cffffd100Cmd+Q|r and open it again (|cffffd100/reload|r isn't enough for new sound files). Then in |cffffd100/fw settings > Loot alerts|r, pick |cffffd100Your own: epic.ogg|r for epic drops and |cffffd100rare.ogg|r for rare ones (and |cffffd100tier1.ogg|r for tier 1 drops)." },
     },
 }
 local SOUND_GUIDE_NOTE = "WoW can't look inside folders, so the dropdown lists these fixed file names; if one is picked but missing, the addon's sound plays instead. If a filter section uses |cffffd100PlayAlertSound|r with a number, that sound is built into Path of Exile and isn't a file you can copy. Any .ogg works, not just PoE sounds."
@@ -1120,7 +1344,7 @@ local function parentsOn(opt)
     while p do
         if draft[p] == false then return false end
         local found
-        for _, page in ipairs(PAGES) do
+        for _, page in ipairs(WP) do
             for _, o in ipairs(page.options or {}) do if o.key == p then found = o end end
         end
         p = found and found.parent
@@ -1129,7 +1353,7 @@ local function parentsOn(opt)
 end
 
 function S:Refresh()
-    local page = PAGES[F.page]
+    local page = WP[F.page]
     for _, r in ipairs(F.rows) do
         if r.opt then
             local on = draft[r.opt.key] ~= false
@@ -1152,7 +1376,7 @@ end
 
 local function pageText(page)
     local idx, total = 0, 0
-    for i, p in ipairs(PAGES) do
+    for i, p in ipairs(WP) do
         if p.key ~= "welcome" and p.key ~= "done" then total = total + 1; if i <= F.page then idx = idx + 1 end end
     end
     if page.key == "welcome" then return "" end
@@ -1163,10 +1387,10 @@ end
 function S:Go(n)
     if not F then build() end
     -- past the last page (or the spec-only picker): save and close
-    if (F.only and F.page and n > F.page) or n > #PAGES then S:Finish(); return end
-    n = math.max(1, math.min(#PAGES, n))
+    if (F.only and F.page and n > F.page) or n > #WP then S:Finish(); return end
+    n = math.max(1, math.min(#WP, n))
     F.page = n
-    local page = PAGES[n]
+    local page = WP[n]
     clearPage()
     local pv = previewsOn()
     F:SetWidth(pv and W_FULL or W_SLIM)
@@ -1182,7 +1406,7 @@ function S:Go(n)
     F.intro:SetText(page.intro or "")
 
     if page.key == "welcome" then
-        F.intro:SetText("Let's set things up. Each page covers one feature. Everything starts at the recommended setting, so you can just click Next, or skip setup entirely.\n\nHover any option to see an example of what it does. Unchecking an option turns that feature off.")
+        F.intro:SetText("Let's set things up. Each page is one feature with one checkbox, already set to what we recommend, so you can just click Next, or skip setup entirely.\n\nEach page shows an example of what the feature does. Every detail can be fine-tuned later in /fw settings.")
         local r = makeRow(1); r:Show(); r.opt, r.spec = nil, nil
         r.custom = { get = function() return draft.setupPreviews ~= false end }
         r.label:SetText("Show examples and descriptions for each option")
@@ -1219,13 +1443,12 @@ function S:Go(n)
         showPreview("specs", "Your specs", F.specsDesc, nil)
     elseif page.key == "done" then
         local lines = {}
-        for _, p in ipairs(PAGES) do
-            if p.options then
-                local on, total = 0, 0
-                for _, o in ipairs(p.options) do total = total + 1; if draft[o.key] ~= false and parentsOn(o) then on = on + 1 end end
-                lines[#lines + 1] = ("%s  |cff888888%d of %d on|r"):format(p.title, on, total)
-            end
+        for _, ft in ipairs(FEATURES) do
+            local o = { key = "feat_" .. ft.key, parent = ft.parent and ("feat_" .. ft.parent) or nil }
+            local on = draft[o.key] ~= false and parentsOn(o)
+            lines[#lines + 1] = ("%s  %s"):format(ft.label, on and "|cff59ff73on|r" or "|cff888888off|r")
         end
+        lines[#lines + 1] = "|cff888888Auction House, gear upgrades, Luck MMR and loot tracking run on their recommended settings. Change anything in /fw settings.|r"
         local specs = {}
         for _, s in ipairs(S:PickedSpecList()) do specs[#specs + 1] = s.name end
         table.insert(lines, 1, "Specs  |cff888888" .. (#specs > 0 and table.concat(specs, ", ") or "all roles") .. "|r")
@@ -1241,9 +1464,17 @@ function S:Go(n)
             for _, other in ipairs(page.options) do if other.key == o.parent then depth = 1 end end
             r.label:SetText(o.label)
             r.toggle = function() draft[o.key] = not (draft[o.key] ~= false) end
+            r.descText = o.desc
             r.preview = function() showPreview(o.key, o.label, o.desc, draft[o.key] ~= false and parentsOn(o)) end
             r.descText = o.desc
             layoutRow(r, i, y, depth * 18)
+            if o.feature then
+                r.desc:SetText(o.desc or ""); r.desc:SetWidth(r:GetWidth() - 36); r.desc:SetShown(true)
+                local dh = r.desc:GetStringHeight() or 24
+                if not dh or dh <= 0 then dh = 24 end
+                r:SetHeight(30 + dh)
+                y = y - dh - 6
+            end
             -- sound pickers on the Loot sounds page
             local tier = (o.key == "dropSoundEpic" and "epic") or (o.key == "dropSoundRare" and "rare") or (o.key == "jackpotFx" and "tier1") or nil
             if tier and ns.LootSounds then
@@ -1267,7 +1498,7 @@ function S:Go(n)
             end
             y = y - 30
         end
-        if page.key == "lootsounds" then
+        if page.key == "lootalerts" then
             if not F.soundGuideBtn then
                 local b = CreateFrame("Button", nil, F.left)
                 b:SetSize(300, 20)
@@ -1297,7 +1528,16 @@ function S:Finish()
     local perChar = {}
     for _, p in ipairs(PAGES) do for _, o in ipairs(p.options or {}) do if o.perChar then perChar[o.key] = true end end end
     for k, v in pairs(draft) do
-        if perChar[k] then ns.char[k] = v else ns.settings[k] = v end; ns.settingsVersion = (ns.settingsVersion or 0) + 1
+        local fkey = type(k) == "string" and k:match("^feat_(.+)$")
+        if fkey then
+            -- only features you changed are rewritten, so fine-tuned settings stay as they are
+            local want = v ~= false
+            local parent = FEATURE[fkey] and FEATURE[fkey].parent
+            if parent and draft["feat_" .. parent] == false then want = false end
+            if want ~= S:FeatureOn(fkey) then S:SetFeature(fkey, want) end
+        elseif k == "setupPreviews" then ns.settings[k] = v
+        elseif perChar[k] then ns.char[k] = v else ns.settings[k] = v end
+        ns.settingsVersion = (ns.settingsVersion or 0) + 1
     end
     if draftSpecs then
         local picked = {}
@@ -1327,27 +1567,21 @@ end
 function S:OpenPage(key)
     S:Open()
     if not F or not F:IsShown() then return end
-    for i, p in ipairs(PAGES) do if p.key == key then S:Go(i) end end
+    if key == "lootsounds" then key = "lootalerts" end
+    for i, p in ipairs(WP) do if p.key == key then S:Go(i) end end
 end
 
 function S:Open(only)
     if InCombatLockdown and InCombatLockdown() then ns:Print("Setup will open after combat."); S.pending = only or true; return end
     if not F then build() end
     draft = {}
-    for _, p in ipairs(PAGES) do
-        for _, o in ipairs(p.options or {}) do
-            if o.perChar then draft[o.key] = ns:DEOption(o.key) else draft[o.key] = ns.settings[o.key] end
-        end
-    end
+    for _, ft in ipairs(FEATURES) do draft["feat_" .. ft.key] = S:FeatureOn(ft.key) end
     draft.setupPreviews = ns.settings.setupPreviews
-    draft.dropSoundEpicChoice = ns.LootSounds and ns.LootSounds:Selected("epic")
-    draft.dropSoundRareChoice = ns.LootSounds and ns.LootSounds:Selected("rare")
-    draft.jackpotSoundChoice = ns.LootSounds and ns.LootSounds:Selected("tier1")
     draftSpecs = defaultSpecs()
     F.only = nil
     F.page = nil
     if only == "specs" then
-        for i, p in ipairs(PAGES) do if p.key == "specs" then F.only = true; S:Go(i) end end
+        for i, p in ipairs(WP) do if p.key == "specs" then F.only = true; S:Go(i) end end
         F.pageTitle:SetText("Your specs")
         return
     end

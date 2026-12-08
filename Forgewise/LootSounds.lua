@@ -458,7 +458,7 @@ function LS:Simulate(tier)
     tier = (tier == "rare") and "rare" or "epic"
     if ns.settings.dropToast == false and ns.settings.dropSounds ~= false and not (ns.DropStyles and ns.DropStyles:Config(nil, tier)) then
         LS:Play(tier)
-        ns:Print("Drop popup is off (Settings > Loot sounds), so the simulated drop only played its sound.")
+        ns:Print("Drop popup is off (Settings > Loot alerts), so the simulated drop only played its sound.")
         return
     end
     LS:Fire(tier, LS.SIM_ITEMS[tier], "boe", nil, nil, true)

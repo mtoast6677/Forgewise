@@ -1,7 +1,7 @@
 -- Forgewise: core (namespace, events, saved variables, helpers)
 local ADDON, ns = ...
 ns.name = ADDON
-ns.version = "1.0.64"
+ns.version = "1.0.65"
 ns.PATH = "Interface\\AddOns\\" .. ADDON .. "\\"   -- works whatever the folder is called
 ns.ICON = ns.PATH .. "Media\\Icon"   -- 64x64, round, for small spots (minimap, addon list)
 ns.LOGO = ns.PATH .. "Media\\Logo"   -- 256x256 ringed logo
@@ -298,9 +298,24 @@ end
 function ns:DEOption(key)
     local v = ns.char and ns.char[key]
     if v ~= nil then return v end
+    -- new installs: the Disenchant tab stays off for everyone until turned on in Settings
+    if key == "deTab" and ns.settings.deTabAll == false then return false end
     if ns.settings[key] == false then return false end -- turned off account-wide before
     return ns:HasEnchanting()
 end
+
+-- Recommended settings for a brand-new install (1.0.65). Existing players keep theirs.
+ns.FRESH_DEFAULTS = {
+    deTabAll = false,          -- Disenchant tab on the Auction House: off for every character
+    tooltipRoles = false,      -- gear upgrade lines on item tooltips: off
+    upgradeGlow = false,
+    streakPopups = false,      -- the luck meter's popups: off (roll tracking and Luck MMR keep running)
+    watchAlerts = false,
+    mmrTooltip = false,
+    dropLookup = false,        -- drop window, bag button and mob ratings: off (loot tracking keeps running)
+    dropDungeonTab = false,
+    flightPins = false,        -- world map flight path pins: off
+}
 
 local function applyDefaults(dst, src)
     for k, v in pairs(src) do
@@ -318,8 +333,16 @@ ns:On("ADDON_LOADED", function(name)
     ForgewiseDB = ForgewiseDB or {}
     ForgewiseCharDB = ForgewiseCharDB or {}
     local db = ForgewiseDB
+    -- A first install gets the simpler recommended setup (1.0.65). Anyone who already has
+    -- saved settings keeps them exactly: defaults only fill settings that don't exist yet.
+    local fresh = db.settings == nil or next(db.settings) == nil
     db.settings = db.settings or {}
+    if fresh then
+        for k, v in pairs(ns.FRESH_DEFAULTS) do db.settings[k] = v end
+        db.settings.freshV2 = true
+    end
     applyDefaults(db.settings, ns.defaults)
+    ns.freshInstall = fresh
     db.trainer = db.trainer or {}            -- [recipeName] = { cost, req, skill, seen }
     db.vendorRecipes = db.vendorRecipes or {} -- [recipeName] = { cost, itemID, seen }
     db.vendorItems = db.vendorItems or {}     -- [itemID] = per-unit buy price at a merchant

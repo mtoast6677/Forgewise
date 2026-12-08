@@ -67,6 +67,9 @@ function Hub:Applied(key)
         end
         DS:Changed(key)
         if key == "vs_sound" and ns.LootSounds then ns.LootSounds:Preview(ns.settings.vs_sound, true) end
+        if ns.LootSounds and (key == ns.LootSounds.FIELD.epic or key == ns.LootSounds.FIELD.rare or key == ns.LootSounds.FIELD.tier1) then
+            ns.LootSounds:Preview(ns.settings[key], true)
+        end
     end
     ns:RefreshAll()
     if ns.DropsUI then
@@ -381,139 +384,7 @@ PAGES = {
               { t = "text", text = "Builds a report with your description, version, character, settings and any errors Forgewise caught, ready to paste on the issue page. No names are included. Also " .. Th.AC() .. "/fw bug|r." },
           }
       end },
-    { key = "professions", section = "settings", title = "Professions", icon = "Interface\\Icons\\Trade_BlackSmithing",
-      intro = "Recommendations in the profession and trainer windows.",
-      build = function()
-          local items = setupOptions("professions")
-          items[#items + 1] = { t = "slider", key = "minProfit", label = "Minimum profit to suggest",
-              desc = "Crafts that would make less than this after material costs are left out of the Profit tab and list.",
-              values = { 0, 100, 500, 1000, 2500, 5000, 10000, 20000, 50000, 100000 },
-              fmt = function(v) return v == 0 and "Any profit" or ns:Money(v, true) end }
-          items[#items + 1] = { t = "header", text = "Recipe vendors" }
-          append(items, setupOptions("vendors"))
-          return items
-      end },
-    { key = "auction", section = "settings", title = "Auction House", icon = "Interface\\Icons\\INV_Misc_Coin_02",
-      intro = "Extras that need Auctionator's price data. The Disenchant options are saved per character.",
-      build = function(searching)
-          local status = {}
-          if not searching and ns.PriceShare and ns.settings.ahShare ~= false then
-              local st = ns.PriceShare:Status()
-              local PSx = ns.PriceShare
-              local fr = PSx.Fresh_DB and PSx:Fresh_DB() or {}
-              table.insert(status, 1, { t = "text", text = PSx:RefreshedText() .. Th:Wrap("dim",
-                  "   ·   your last scan: " .. (PSx.Ago(fr.scan) or "not yet") ..
-                  "   ·   shared prices: " .. (fr.shared and (PSx.Ago(fr.shared) .. (fr.from and (" from " .. fr.from) or "")) or "none yet") ..
-                  "   ·   last pull: " .. (PSx.Ago(fr.pull) or "never")) })
-              status[2] = { t = "text", text = ("Price sharing: %d prices from other players  ·  %d addon users heard from today  ·  %d messages sent%s"):format(
-                  st.items, st.peers, st.sent, st.queued > 0 and ("  ·  " .. st.queued .. " waiting") or "") }
-              -- your group: who has Forgewise, and a button to get their prices
-              local inGroup = IsInGroup and IsInGroup()
-              local mates = {}
-              if inGroup and ns.Peers then
-                  local db = ns.Peers:DB()
-                  local n = (GetNumGroupMembers and GetNumGroupMembers()) or 0
-                  local raid = IsInRaid and IsInRaid()
-                  for i = 1, raid and n or math.max(0, n - 1) do
-                      local ok, name = pcall(UnitName, (raid and "raid" or "party") .. i)
-                      if ok and name and not (issecretvalue and issecretvalue(name)) and name ~= UnitName("player") then
-                          local e = db[name]
-                          mates[#mates + 1] = e and (name .. " " .. Th:Wrap("dim", e.v)) or Th:Wrap("muted", name .. " (no reply yet)")
-                      end
-                  end
-              end
-              local partyLine = not inGroup and Th:Wrap("dim", "Group up with someone who runs Forgewise to get their prices.")
-                  or (IsInInstance and IsInInstance()) and Th:Wrap("warn", "Addons can't trade prices inside a dungeon. Try again outside.")
-                  or ("Your group: " .. (#mates > 0 and table.concat(mates, ", ") or Th:Wrap("dim", "nobody else")))
-              local partyRow = { t = "text", text = partyLine }
-              local partyBtn = { "Get prices from my party", function()
-                  local n, why = ns.PriceShare:PullParty()
-                  if n > 0 then
-                      local pl0 = ns.PriceShare.pulling or {}
-                      local wait = 25 + ((pl0.paced and (pl0.parts or 1) > 1) and ((pl0.parts - 1) * ns.PriceShare.OLD_GAP) or 0)
-                      ns:Print("Asked your group for " .. n .. " prices. Answers arrive over the next " ..
-                          (wait > 60 and (math.ceil(wait / 60) .. " minutes (someone in your group has an older version, which takes requests one at a time).") or "~20 seconds."))
-                      C_Timer.After(wait, function()
-                          local pl = ns.PriceShare.pulling
-                          local who = {}
-                          for name in pairs(pl and pl.from or {}) do who[#who + 1] = name end
-                          ns:Print(pl and pl.got > 0 and ("Got " .. pl.got .. " prices from " .. table.concat(who, ", ") .. ".")
-                              or "No prices came back. Whoever scanned needs Price sharing turned on and a scan from today or yesterday (versions before 1.0.53: from today, and only items their own recipes use).")
-                          Hub:Render()
-                      end)
-                  elseif why == "nogroup" then ns:Print("You're not in a group.")
-                  elseif why == "blocked" then ns:Print("Addons can't trade prices inside a dungeon. Try again outside.")
-                  elseif why == "cooldown" then ns:Print("You just asked. Try again in 30 seconds.")
-                  elseif why == "current" then ns:Print("Your prices are already from today.")
-                  end
-                  Hub:Render()
-              end, inGroup }
-              status[#status + 1] = partyRow
-              status[4] = { t = "actions", buttons = {
-                  partyBtn,
-                  { "Pull prices now", function()
-                      local n, why = ns.PriceShare:Pull(true)
-                      if n > 0 then
-                          ns:Print("Asked your guild/group for " .. n .. " prices. Answers arrive over the next ~15 seconds.")
-                          C_Timer.After(20, function()
-                              local p = ns.PriceShare.pulling
-                              local who = 0
-                              for _ in pairs(p and p.from or {}) do who = who + 1 end
-                              ns:Print(p and p.got > 0 and ("Got " .. p.got .. " prices from " .. who .. (who == 1 and " player." or " players."))
-                                  or "No answers yet: nobody online with the addon has scanned those items today.")
-                              Hub:Render()
-                          end)
-                      elseif why == "cooldown" then ns:Print("You just pulled. Try again in a minute.")
-                      elseif why == "alone" then ns:Print("Join a guild or group to trade prices with other addon users.")
-                      elseif why == "current" then ns:Print("Your prices are already current.")
-                      end
-                      Hub:Render()
-                  end, not inGroup },
-                  { "Share my prices now", function()
-                      local n = ns.PriceShare:ShareFresh()
-                      ns:Print(n > 0 and ("Sharing " .. n .. " prices from today's scan with your guild/group.") or "Nothing fresh to share: run an Auctionator scan first.")
-                      Hub:Render()
-                  end },
-              } }
-              status[5] = { t = "slider", key = "ahPullMinutes", label = "Check for new prices every",
-                  desc = "How often to ask your guild/group for prices you're missing. Faster doesn't help: the AH only allows a full scan every 15 minutes.",
-                  min = 15, max = 120, step = 15, fmt = function(v) return v .. " min" end }
-          end
-          return append(append({
-              { t = "slider", key = "maxPriceAgeDays", label = "Ignore prices older than", desc = "Auctionator prices last seen longer ago than this aren't used for profit, skill-up costs or values.",
-                min = 1, max = 30, step = 1, fmt = function(v) return v .. (v == 1 and " day" or " days") end },
-          }, setupOptions("auction")), status)
-      end },
-    { key = "gear", section = "settings", title = "Gear upgrades", icon = "Interface\\Icons\\INV_Chest_Plate06",
-      intro = "Is this item better than what you're wearing? Scored for the specs you pick.",
-      build = function()
-          return append({
-              { t = "actions", buttons = { { "Pick my specs", function() Hub:Hide(); if ns.Setup then ns.Setup:Open("specs") end end, true } } },
-              { t = "slider", key = "levelLookahead", label = "Show upgrades for future levels", desc = "Also flag items you can't wear yet, up to this many levels above you.",
-                min = 0, max = 10, step = 1, fmt = function(v) return v == 0 and "Off" or ("+" .. v .. (v == 1 and " level" or " levels")) end },
-          }, setupOptions("gear"))
-      end },
-    { key = "luckset", section = "settings", title = "Roll luck", icon = "Interface\\Icons\\INV_Misc_Dice_02",
-      intro = "The luck meter, streak popups and Luck MMR.",
-      build = function()
-          local items = { { t = "header", text = "Meter" } }
-          append(items, setupOptions("luck"))
-          items[#items + 1] = { t = "check", opt = { key = "compactLuck", label = "Compact meter", desc = "Slimmer rows so more players fit.", default = false } }
-          items[#items + 1] = { t = "header", text = "Luck MMR" }
-          append(items, setupOptions("mmr"))
-          items[#items + 1] = { t = "slider", key = "mmrBoeMin", label = "BoE value that counts for MMR",
-              desc = "Only loot rolls that matter move Luck MMR: gear that's an upgrade for one of your specs (at any level), and Bind on Equip items worth at least this at the Auction House (with no AH price, BoE blues and purples count). /random rolls and everyday loot still count toward luck % and stats.",
-              values = { 50000, 100000, 200000, 500000, 1000000, 2000000 },
-              fmt = function(v) return ns:Money(v, true) end }
-          items[#items + 1] = { t = "header", text = "Clear luck and loot" }
-          items[#items + 1] = { t = "text", text = "The meter's reset only clears the current session. Clear bigger totals here (asks first)." }
-          items[#items + 1] = { t = "actions", buttons = {
-              { "Clear this character", function() if ns.LuckMeter then ns.LuckMeter:AskWipe("character", _G.WoWForDummiesHub) end end },
-              { "Clear all characters", function() if ns.LuckMeter then ns.LuckMeter:AskWipe("lifetime", _G.WoWForDummiesHub) end end },
-          } }
-          return items
-      end },
-    { key = "lootsounds", section = "settings", title = "Loot sounds", icon = "Interface\\Icons\\INV_Misc_Bell_01",
+    { key = "lootsounds", section = "settings", title = "Loot alerts", icon = "Interface\\Icons\\INV_Misc_Bell_01",
       intro = "A sound and popup the moment a valuable Bind on Equip item drops.",
       build = function()
           local LS = ns.LootSounds
@@ -651,11 +522,14 @@ PAGES = {
           -- 3. sounds for the other alerts
           items[#items + 1] = { t = "header", text = "Sounds" }
           if LS then
-              items[#items + 1] = { t = "text", text = "Epic: " .. Th.AC() .. LS:Label(LS:Selected("epic")) .. "|r     Rare: " ..
-                  Th.AC() .. LS:Label(LS:Selected("rare")) .. "|r     Tier 1: " .. Th.AC() .. LS:Label(LS:Selected("tier1")) .. "|r" }
+              items[#items + 1] = { t = "text", text = "Sounds for alerts on their Standard look (a style or your own build has its own sound). Picking one plays it." }
+              local sopts = {}
+              for _, c in ipairs(LS.CHOICES) do sopts[#sopts + 1] = { c.key, c.own and c.own or c.label } end
+              for _, tr in ipairs({ { "tier1", "Tier 1 drop" }, { "epic", "Epic drop" }, { "rare", "Rare drop" } }) do
+                  items[#items + 1] = { t = "choice", key = LS.FIELD[tr[1]], label = tr[2], options = sopts, default = LS:Selected(tr[1]) }
+              end
           end
           items[#items + 1] = { t = "actions", buttons = {
-              { "Change sounds", function() Hub:Hide(); if ns.Setup then ns.Setup:OpenPage("lootsounds") end end },
               { "Use your own sounds", function() if ns.Setup then ns.Setup:OpenSoundGuide() end end },
           } }
           -- 4. try it
@@ -670,6 +544,138 @@ PAGES = {
           -- 5. on/off switches
           items[#items + 1] = { t = "header", text = "Options" }
           append(items, setupOptions("lootsounds"))
+          return items
+      end },
+    { key = "professions", section = "settings", title = "Professions", icon = "Interface\\Icons\\Trade_BlackSmithing",
+      intro = "Recommendations in the profession and trainer windows.",
+      build = function()
+          local items = setupOptions("professions")
+          items[#items + 1] = { t = "slider", key = "minProfit", label = "Minimum profit to suggest",
+              desc = "Crafts that would make less than this after material costs are left out of the Profit tab and list.",
+              values = { 0, 100, 500, 1000, 2500, 5000, 10000, 20000, 50000, 100000 },
+              fmt = function(v) return v == 0 and "Any profit" or ns:Money(v, true) end }
+          items[#items + 1] = { t = "header", text = "Recipe vendors" }
+          append(items, setupOptions("vendors"))
+          return items
+      end },
+    { key = "auction", section = "settings", title = "Auction House", icon = "Interface\\Icons\\INV_Misc_Coin_02",
+      intro = "Extras that need Auctionator's price data. The Disenchant options are saved per character.",
+      build = function(searching)
+          local status = {}
+          if not searching and ns.PriceShare and ns.settings.ahShare ~= false then
+              local st = ns.PriceShare:Status()
+              local PSx = ns.PriceShare
+              local fr = PSx.Fresh_DB and PSx:Fresh_DB() or {}
+              table.insert(status, 1, { t = "text", text = PSx:RefreshedText() .. Th:Wrap("dim",
+                  "   ·   your last scan: " .. (PSx.Ago(fr.scan) or "not yet") ..
+                  "   ·   shared prices: " .. (fr.shared and (PSx.Ago(fr.shared) .. (fr.from and (" from " .. fr.from) or "")) or "none yet") ..
+                  "   ·   last pull: " .. (PSx.Ago(fr.pull) or "never")) })
+              status[2] = { t = "text", text = ("Price sharing: %d prices from other players  ·  %d addon users heard from today  ·  %d messages sent%s"):format(
+                  st.items, st.peers, st.sent, st.queued > 0 and ("  ·  " .. st.queued .. " waiting") or "") }
+              -- your group: who has Forgewise, and a button to get their prices
+              local inGroup = IsInGroup and IsInGroup()
+              local mates = {}
+              if inGroup and ns.Peers then
+                  local db = ns.Peers:DB()
+                  local n = (GetNumGroupMembers and GetNumGroupMembers()) or 0
+                  local raid = IsInRaid and IsInRaid()
+                  for i = 1, raid and n or math.max(0, n - 1) do
+                      local ok, name = pcall(UnitName, (raid and "raid" or "party") .. i)
+                      if ok and name and not (issecretvalue and issecretvalue(name)) and name ~= UnitName("player") then
+                          local e = db[name]
+                          mates[#mates + 1] = e and (name .. " " .. Th:Wrap("dim", e.v)) or Th:Wrap("muted", name .. " (no reply yet)")
+                      end
+                  end
+              end
+              local partyLine = not inGroup and Th:Wrap("dim", "Group up with someone who runs Forgewise to get their prices.")
+                  or (IsInInstance and IsInInstance()) and Th:Wrap("warn", "Addons can't trade prices inside a dungeon. Try again outside.")
+                  or ("Your group: " .. (#mates > 0 and table.concat(mates, ", ") or Th:Wrap("dim", "nobody else")))
+              local partyRow = { t = "text", text = partyLine }
+              local partyBtn = { "Get prices from my party", function()
+                  local n, why = ns.PriceShare:PullParty()
+                  if n > 0 then
+                      local pl0 = ns.PriceShare.pulling or {}
+                      local wait = 25 + ((pl0.paced and (pl0.parts or 1) > 1) and ((pl0.parts - 1) * ns.PriceShare.OLD_GAP) or 0)
+                      ns:Print("Asked your group for " .. n .. " prices. Answers arrive over the next " ..
+                          (wait > 60 and (math.ceil(wait / 60) .. " minutes (someone in your group has an older version, which takes requests one at a time).") or "~20 seconds."))
+                      C_Timer.After(wait, function()
+                          local pl = ns.PriceShare.pulling
+                          local who = {}
+                          for name in pairs(pl and pl.from or {}) do who[#who + 1] = name end
+                          ns:Print(pl and pl.got > 0 and ("Got " .. pl.got .. " prices from " .. table.concat(who, ", ") .. ".")
+                              or "No prices came back. Whoever scanned needs Price sharing turned on and a scan from today or yesterday (versions before 1.0.53: from today, and only items their own recipes use).")
+                          Hub:Render()
+                      end)
+                  elseif why == "nogroup" then ns:Print("You're not in a group.")
+                  elseif why == "blocked" then ns:Print("Addons can't trade prices inside a dungeon. Try again outside.")
+                  elseif why == "cooldown" then ns:Print("You just asked. Try again in 30 seconds.")
+                  elseif why == "current" then ns:Print("Your prices are already from today.")
+                  end
+                  Hub:Render()
+              end, inGroup }
+              status[#status + 1] = partyRow
+              status[4] = { t = "actions", buttons = {
+                  partyBtn,
+                  { "Pull prices now", function()
+                      local n, why = ns.PriceShare:Pull(true)
+                      if n > 0 then
+                          ns:Print("Asked your guild/group for " .. n .. " prices. Answers arrive over the next ~15 seconds.")
+                          C_Timer.After(20, function()
+                              local p = ns.PriceShare.pulling
+                              local who = 0
+                              for _ in pairs(p and p.from or {}) do who = who + 1 end
+                              ns:Print(p and p.got > 0 and ("Got " .. p.got .. " prices from " .. who .. (who == 1 and " player." or " players."))
+                                  or "No answers yet: nobody online with the addon has scanned those items today.")
+                              Hub:Render()
+                          end)
+                      elseif why == "cooldown" then ns:Print("You just pulled. Try again in a minute.")
+                      elseif why == "alone" then ns:Print("Join a guild or group to trade prices with other addon users.")
+                      elseif why == "current" then ns:Print("Your prices are already current.")
+                      end
+                      Hub:Render()
+                  end, not inGroup },
+                  { "Share my prices now", function()
+                      local n = ns.PriceShare:ShareFresh()
+                      ns:Print(n > 0 and ("Sharing " .. n .. " prices from today's scan with your guild/group.") or "Nothing fresh to share: run an Auctionator scan first.")
+                      Hub:Render()
+                  end },
+              } }
+              status[5] = { t = "slider", key = "ahPullMinutes", label = "Check for new prices every",
+                  desc = "How often to ask your guild/group for prices you're missing. Faster doesn't help: the AH only allows a full scan every 15 minutes.",
+                  min = 15, max = 120, step = 15, fmt = function(v) return v .. " min" end }
+          end
+          return append(append({
+              { t = "slider", key = "maxPriceAgeDays", label = "Ignore prices older than", desc = "Auctionator prices last seen longer ago than this aren't used for profit, skill-up costs or values.",
+                min = 1, max = 30, step = 1, fmt = function(v) return v .. (v == 1 and " day" or " days") end },
+          }, setupOptions("auction")), status)
+      end },
+    { key = "gear", section = "settings", title = "Gear upgrades", icon = "Interface\\Icons\\INV_Chest_Plate06",
+      intro = "Is this item better than what you're wearing? Scored for the specs you pick.",
+      build = function()
+          return append({
+              { t = "actions", buttons = { { "Pick my specs", function() Hub:Hide(); if ns.Setup then ns.Setup:Open("specs") end end, true } } },
+              { t = "slider", key = "levelLookahead", label = "Show upgrades for future levels", desc = "Also flag items you can't wear yet, up to this many levels above you.",
+                min = 0, max = 10, step = 1, fmt = function(v) return v == 0 and "Off" or ("+" .. v .. (v == 1 and " level" or " levels")) end },
+          }, setupOptions("gear"))
+      end },
+    { key = "luckset", section = "settings", title = "Roll luck", icon = "Interface\\Icons\\INV_Misc_Dice_02",
+      intro = "The luck meter, streak popups and Luck MMR.",
+      build = function()
+          local items = { { t = "header", text = "Meter" } }
+          append(items, setupOptions("luck"))
+          items[#items + 1] = { t = "check", opt = { key = "compactLuck", label = "Compact meter", desc = "Slimmer rows so more players fit.", default = false } }
+          items[#items + 1] = { t = "header", text = "Luck MMR" }
+          append(items, setupOptions("mmr"))
+          items[#items + 1] = { t = "slider", key = "mmrBoeMin", label = "BoE value that counts for MMR",
+              desc = "Only loot rolls that matter move Luck MMR: gear that's an upgrade for one of your specs (at any level), and Bind on Equip items worth at least this at the Auction House (with no AH price, BoE blues and purples count). /random rolls and everyday loot still count toward luck % and stats.",
+              values = { 50000, 100000, 200000, 500000, 1000000, 2000000 },
+              fmt = function(v) return ns:Money(v, true) end }
+          items[#items + 1] = { t = "header", text = "Clear luck and loot" }
+          items[#items + 1] = { t = "text", text = "The meter's reset only clears the current session. Clear bigger totals here (asks first)." }
+          items[#items + 1] = { t = "actions", buttons = {
+              { "Clear this character", function() if ns.LuckMeter then ns.LuckMeter:AskWipe("character", _G.WoWForDummiesHub) end end },
+              { "Clear all characters", function() if ns.LuckMeter then ns.LuckMeter:AskWipe("lifetime", _G.WoWForDummiesHub) end end },
+          } }
           return items
       end },
     { key = "drops", section = "settings", title = "Lookup drops", icon = "Interface\\Icons\\INV_Misc_Bag_10",
@@ -860,6 +866,15 @@ function B.check(parent, it)
         f.box = Th:Check(f); f.box:SetPoint("TOPLEFT", 4, -6)
         f.label = Th:Text(f, 12, "text"); f.label:SetPoint("TOPLEFT", 30, -6)
         f.tag = Th:Text(f, 10, "muted", "RIGHT"); f.tag:SetPoint("TOPRIGHT", -6, -7)
+        -- "Example": opens this option's example beside the window
+        f.ex = CreateFrame("Button", nil, f); f.ex:SetSize(60, 16); f.ex:SetPoint("TOPRIGHT", -6, -5)
+        f.ex.t = Th:Text(f.ex, 10, "accent", "RIGHT"); f.ex.t:SetAllPoints(); f.ex.t:SetText("Example >")
+        f.ex:SetScript("OnEnter", function(self) self.t:SetTextColor(Th:Color("accentHi")) end)
+        f.ex:SetScript("OnLeave", function(self) self.t:SetTextColor(Th:Color("accent")) end)
+        f.ex:SetScript("OnClick", function(self)
+            local opt = self:GetParent().opt
+            if ns.Setup and opt then ns.Setup:ShowExample(opt.key, opt.label, opt.desc, _G.WoWForDummiesHub) end
+        end)
         f.desc = Th:Text(f, 10, "dim"); f.desc:SetPoint("TOPLEFT", 30, -23); f.desc:SetJustifyV("TOP")
         f.desc:SetWidth(CONTENT_W - 44); f.desc:SetWordWrap(true)
         f:SetScript("OnClick", function(self)
@@ -891,6 +906,9 @@ function B.check(parent, it)
     w.label:SetText(o.label or o.key)
     w.label:SetTextColor(Th:Color(enabled and "text" or "muted"))
     w.tag:SetText(it.tag or (o.perChar and "this character" or ""))
+    local hasEx = ns.Setup and ns.Setup.HasExample and ns.Setup:HasExample(o.key)
+    w.ex:SetShown(hasEx and true or false)
+    w.tag:ClearAllPoints(); w.tag:SetPoint("TOPRIGHT", hasEx and -72 or -6, -7)
     w.desc:SetText(o.desc or "")
     local h = 26 + ((o.desc and o.desc ~= "") and estimateHeight(w.desc, o.desc, CONTENT_W - 44, 10) + 4 or 0)
     return w, math.max(30, h + 4)
@@ -910,6 +928,7 @@ function B.choice(parent, it)
     w.label:SetTextColor(Th:Color(it.dimmed and "muted" or "text"))
     local cur = ns.settings[it.key]
     if cur == nil and ns.defaults then cur = ns.defaults[it.key] end
+    if cur == nil then cur = it.default end
     local x, row = 4, 0
     local curDesc
     for i, opt in ipairs(it.options) do

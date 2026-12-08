@@ -125,3 +125,6 @@ CreateColor = function(r,g,b,a) return {r=r,g=g,b=b,a=a} end
 function debugprofilestop() return os.clock() * 1000 end
 function GetTime() return os.clock() end
 function UnitFactionGroup() return "Alliance" end
+
+-- tests behave like an existing install unless they clear this (fresh installs get the 1.0.65 recommended setup)
+if ForgewiseDB == nil then ForgewiseDB = { settings = { testExisting = true } } end

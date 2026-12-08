@@ -510,7 +510,8 @@ local function sessionAdd(npcID, copper, itemID, qty)
 end
 
 function D:OnLootReady()
-    if ns.settings.dropLookup == false then return end
+    -- loot and kill tracking runs in the background even with the drop window off
+    if ns.settings.lifetimeLoot == false and ns.settings.dropLookup == false then return end
     local n = GetNumLootItems and GetNumLootItems() or 0
     if n == 0 then return end
     local s = store()
@@ -596,7 +597,8 @@ ns:On("LOOT_READY", function() pcall(D.OnLootReady, D) end)
 local engaged = {}   -- [guid] = time the fight started
 local function readable(v) return v ~= nil and not (issecretvalue and issecretvalue(v)) end
 local function checkTarget()
-    if ns.settings.dropLookup == false then return end
+    -- loot and kill tracking runs in the background even with the drop window off
+    if ns.settings.lifetimeLoot == false and ns.settings.dropLookup == false then return end
     local guid = UnitGUID("target")
     if not readable(guid) or not guid then return end
     local npcID = npcFromGUID(guid)
