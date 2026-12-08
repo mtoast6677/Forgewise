@@ -1,7 +1,7 @@
 -- Forgewise: core (namespace, events, saved variables, helpers)
 local ADDON, ns = ...
 ns.name = ADDON
-ns.version = "1.0.66"
+ns.version = "1.0.67"
 ns.PATH = "Interface\\AddOns\\" .. ADDON .. "\\"   -- works whatever the folder is called
 ns.ICON = ns.PATH .. "Media\\Icon"   -- 64x64, round, for small spots (minimap, addon list)
 ns.LOGO = ns.PATH .. "Media\\Logo"   -- 256x256 ringed logo
@@ -209,6 +209,7 @@ ns.defaults = {
     dropToast = true,         -- popup with the item when an epic/rare BoE drops
     dropSections = true,      -- drop window: rare drops on top, world drops at the bottom
     lifetimeLoot = true,      -- record everything you loot (Lifetime tab)
+    lootTracker = true,       -- small on-screen window: gold, AH and vendor value looted this session
     lifeGreys = false,        -- Lifetime tab: list grey items one by one (off = one "Grey items" row)
     wealth = true,            -- track gold, bags and bank for the Wealth page
     dropSoundEpicChoice = "epic_starfall", -- see LootSounds.CHOICES
@@ -315,6 +316,7 @@ ns.FRESH_DEFAULTS = {
     dropLookup = false,        -- drop window, bag button and mob ratings: off (loot tracking keeps running)
     dropDungeonTab = false,
     flightPins = false,        -- world map flight path pins: off
+    lootTracker = false,       -- session loot window (1.0.67): off until turned on
 }
 
 local function applyDefaults(dst, src)
@@ -501,6 +503,12 @@ SlashCmdList.WOWFORDUMMIES = function(msg)
         return
     elseif cmd == "dropcheck" then
         if ns.DropsUI and ns.DropsUI.Diagnose then ns.DropsUI:Diagnose() end
+        return
+    elseif cmd == "tracker" or cmd == "session" then
+        if ns.LootTracker then
+            ns.LootTracker:Toggle()
+            ns:Print("Session loot window " .. (ns.LootTracker:Enabled() and "shown." or "hidden. /fw tracker brings it back."))
+        end
         return
     elseif cmd == "partyprices" or cmd == "pp" then
         if ns.Hub then ns.Hub:Open("auction") end
@@ -760,6 +768,7 @@ SlashCmdList.WOWFORDUMMIES = function(msg)
     elseif cmd == "help" then
         ns:Print("/fw — dashboard (loot, wealth, luck, professions, gear, flight paths) · /fw settings — all settings · /fw list — profession list")
         ns:Print("/fw loot — everything you've looted, best first · /fw wealth — gold and item value · /fw lifetime — loot in the drop window")
+        ns:Print("/fw tracker — show or hide the small session loot window (gold, AH and vendor value)")
         ns:Print("/fw peers — other addon users and their versions · /fw peers check — ask your guild/group")
         ns:Print("/fw find <word> — search settings · /fw theme <look> — ember, moonwell, parchment, blizzard")
         ns:Print("/fw setup — run the setup again · /fw specs — pick the specs upgrades are scored for")

@@ -248,7 +248,9 @@ PAGES = {
               for _, r in ipairs(rows) do items[#items + 1] = { t = "lootrow", r = r } end
               if grey then items[#items + 1] = { t = "lootrow", grey = grey } end
               if #rows == 0 and not grey then items[#items + 1] = { t = "text", text = "Nothing looted yet this session." } end
-              items[#items + 1] = { t = "actions", buttons = { { "Reset session", function() D:ResetSession(); Hub:Render() end } } }
+              items[#items + 1] = { t = "actions", buttons = { { "Reset session", function() D:ResetSession(); Hub:Render() end },
+                  { (ns.LootTracker and ns.LootTracker:Enabled()) and "Hide loot window" or "Show loot window",
+                    function() if ns.LootTracker then ns.LootTracker:Toggle() end; Hub:Render() end } } }
               return items
           end
           if not LL or ns.settings.lifetimeLoot == false then
@@ -694,6 +696,9 @@ PAGES = {
       build = function()
           return {
               { t = "check", opt = { key = "lifetimeLoot", label = "Track loot", desc = "Record everything you loot: items, coins and which mob it came from." } },
+              { t = "check", opt = { key = "lootTracker", label = "Session loot window", desc = "A small window showing the gold, AH value and vendor value you've looted this session. Drag to move, right-click to reset. Also /fw tracker.",
+                  get = function() return ns.LootTracker and ns.LootTracker:Enabled() end,
+                  set = function(v) if ns.LootTracker then ns.LootTracker:SetShown(v) end end } },
               { t = "check", opt = { key = "lifeGreys", label = "Drop window: list grey items", desc = "In the drop window's Lifetime tab, list each grey item on its own row. The Loot page always groups them.", default = false, parent = "lifetimeLoot" } },
               { t = "check", opt = { key = "wealth", label = "Track wealth", desc = "Remember each character's gold, bags and bank." } },
           }
