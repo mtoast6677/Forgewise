@@ -363,12 +363,129 @@ local REPLY_EVERY, REPLY_MIN, REPLY_MAX = 30, 2, 12
 local PULL_COOLDOWN = 60          -- manual pulls: at most once a minute
 local lastReply, pendingReply = {}, {}
 
--- Items worth asking for: in the interest set, your own price missing or 1+ day old,
--- and no trusted shared price from today.
+---------------------------------------------------------------------------
+-- Asking order: what matters to you right now goes first, so the first request
+-- message (and a short automatic pull) covers it.
+--   1. items in your bags, then your bank (not soulbound)
+--   2. level-appropriate recipes: known or learnable, orange > yellow > green (outputs + reagents)
+--   3. common trade goods that drop around your level (cloth, leather, ore, herbs, elementals, enchanting mats)
+--   4. everything else Forgewise prices (other recipes, disenchant mats, things you've looted)
+---------------------------------------------------------------------------
+-- { itemID, minLevel, maxLevel }: the levels you typically see it drop or gather it
+PS.TRADE_GOODS = {
+    -- cloth
+    { 2589, 1, 22 }, { 2592, 14, 34 }, { 4306, 24, 44 }, { 4338, 34, 54 }, { 14047, 46, 60 }, { 14256, 52, 60 },
+    -- leather and hides
+    { 2318, 1, 22 }, { 783, 1, 22 }, { 2319, 14, 34 }, { 4232, 14, 34 }, { 4234, 24, 44 }, { 4235, 24, 44 },
+    { 4304, 34, 54 }, { 8169, 34, 54 }, { 8170, 44, 60 }, { 8171, 44, 60 },
+    -- ore, bars, stone
+    { 2770, 1, 22 }, { 2840, 1, 22 }, { 2835, 1, 22 }, { 2771, 10, 32 }, { 3576, 10, 32 }, { 2836, 10, 32 }, { 2775, 14, 34 },
+    { 2772, 24, 44 }, { 3575, 24, 44 }, { 2838, 24, 44 }, { 2776, 26, 46 },
+    { 3858, 34, 54 }, { 3860, 34, 54 }, { 7912, 34, 54 }, { 7911, 38, 56 },
+    { 10620, 46, 60 }, { 12359, 46, 60 }, { 12365, 46, 60 },
+    -- herbs
+    { 2447, 1, 20 }, { 765, 1, 20 }, { 2449, 1, 22 }, { 785, 10, 30 }, { 2450, 10, 30 }, { 2453, 12, 32 },
+    { 3355, 20, 40 }, { 3356, 20, 40 }, { 3357, 20, 40 }, { 3369, 22, 42 },
+    { 3821, 30, 50 }, { 3358, 30, 50 }, { 3818, 30, 50 },
+    { 8838, 38, 56 }, { 8831, 38, 56 }, { 4625, 40, 56 }, { 8836, 40, 56 }, { 8839, 40, 56 }, { 8845, 42, 58 }, { 8846, 42, 58 },
+    { 13464, 48, 60 }, { 13463, 48, 60 }, { 13465, 50, 60 }, { 13466, 50, 60 }, { 13467, 50, 60 }, { 13468, 54, 60 },
+    -- elementals
+    { 7068, 34, 56 }, { 7067, 34, 56 }, { 7070, 34, 56 }, { 7069, 34, 56 },
+    { 7077, 44, 60 }, { 7075, 44, 60 }, { 7079, 44, 60 }, { 7081, 44, 60 },
+    { 7078, 50, 60 }, { 7076, 50, 60 }, { 7080, 50, 60 }, { 7082, 50, 60 }, { 12808, 50, 60 }, { 12803, 50, 60 },
+    -- enchanting mats (from disenchanting what drops at your level)
+    { 10940, 1, 26 }, { 10938, 1, 20 }, { 10939, 10, 26 }, { 10978, 14, 30 },
+    { 11083, 20, 36 }, { 10998, 20, 32 }, { 11082, 24, 36 }, { 11084, 24, 36 },
+    { 11137, 30, 46 }, { 11134, 30, 42 }, { 11135, 34, 46 }, { 11138, 30, 42 }, { 11139, 36, 46 },
+    { 11176, 40, 56 }, { 11174, 40, 52 }, { 11175, 44, 56 }, { 11177, 40, 52 }, { 11178, 46, 56 },
+    { 16204, 50, 60 }, { 16202, 50, 60 }, { 16203, 52, 60 }, { 14343, 50, 60 }, { 14344, 54, 60 },
+}
+
+local function bagItems(out, seen)
+    if not (C_Container and C_Container.GetContainerNumSlots) then return end
+    local last = NUM_TOTAL_EQUIPPED_BAG_SLOTS or ((NUM_BAG_SLOTS or 4) + 1)
+    for bag = 0, last do
+        for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
+            local info = C_Container.GetContainerItemInfo(bag, slot)
+            local id = info and info.itemID
+            if id and not info.isBound and not seen[id] then seen[id] = 1; out[#out + 1] = id end
+        end
+    end
+end
+
+-- Level-appropriate recipes you know or can learn: orange, yellow, green (gray skipped)
+local function recipeItems(out, seen)
+    local groups = { {}, {}, {} }
+    for _, prof in pairs(ns.char and ns.char.professions or {}) do
+        if type(prof) == "table" then
+            for _, r in pairs(prof.recipes or {}) do
+                local d = r.difficulty
+                if type(d) == "number" and d <= 2 then
+                    local ok = r.learned
+                    if not ok and ns.LearnInfo then
+                        local fine, learnable = pcall(ns.LearnInfo, ns, prof, r)
+                        ok = fine and learnable
+                    end
+                    if ok then
+                        local g = groups[d + 1]
+                        if r.output then g[#g + 1] = r.output end
+                        for _, rg in ipairs(r.reagents or {}) do
+                            local id = type(rg) == "table" and (rg.id or rg.itemID or rg[1]) or nil
+                            if id then g[#g + 1] = id end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    for _, g in ipairs(groups) do
+        for _, id in ipairs(g) do if not seen[id] then seen[id] = 2; out[#out + 1] = id end end
+    end
+end
+
+local function tradeGoods(out, seen)
+    local lvl = (UnitLevel and UnitLevel("player")) or 60
+    -- closest to your level first
+    local list = {}
+    for _, t in ipairs(PS.TRADE_GOODS) do
+        if lvl >= t[2] and lvl <= t[3] then
+            list[#list + 1] = { t[1], math.abs(lvl - (t[2] + t[3]) / 2) }
+        end
+    end
+    table.sort(list, function(x, y) if x[2] ~= y[2] then return x[2] < y[2] end return x[1] < y[1] end)
+    for _, e in ipairs(list) do if not seen[e[1]] then seen[e[1]] = 3; out[#out + 1] = e[1] end end
+end
+
+-- Every item to ask about, in priority order. seen[id] = its tier (1-4).
+function PS:Priority()
+    local out, seen = {}, {}
+    pcall(bagItems, out, seen)
+    -- bank (as last seen by Wealth)
+    local W, LL = ns.Wealth, ns.LootLog
+    if W and LL and LL.CharKey then
+        local ok, c = pcall(W.Char, W, LL.CharKey())
+        if ok and c then
+            local bank = {}
+            for id in pairs(c.bank or {}) do if not seen[id] then bank[#bank + 1] = id end end
+            table.sort(bank)
+            for _, id in ipairs(bank) do seen[id] = 1; out[#out + 1] = id end
+        end
+    end
+    pcall(recipeItems, out, seen)
+    tradeGoods(out, seen)
+    local rest = {}
+    for id in pairs(PS:Interest()) do if not seen[id] then rest[#rest + 1] = id end end
+    table.sort(rest)
+    for _, id in ipairs(rest) do seen[id] = 4; out[#out + 1] = id end
+    return out, seen
+end
+
+-- Items worth asking for, most important first: your own price missing or 1+ day
+-- old, and no trusted shared price from today.
 function PS:Wanted(limit)
     local a = Auctionator and Auctionator.API and Auctionator.API.v1
     local out = {}
-    for id in pairs(PS:Interest()) do
+    for _, id in ipairs((PS:Priority())) do
         local own, age
         if a then
             local ok, p = pcall(a.GetAuctionPriceByItemID, "WoWForDummies", id)
@@ -380,9 +497,8 @@ function PS:Wanted(limit)
         end
         local _, sage = PS:Get(id, own)
         if (not own or (age or 99) >= 1) and not (sage and sage == 0) then out[#out + 1] = id end
+        if #out >= (limit or 60) then break end
     end
-    table.sort(out)
-    for i = #out, (limit or 60) + 1, -1 do out[i] = nil end
     return out
 end
 
