@@ -125,7 +125,7 @@ function LT:AskReset()
 end
 
 function LT:OpenDetails()
-    if ns.Hub then ns.Hub.lootTab = "session"; ns.Hub:Open("loot") end
+    if ns.Hub then ns.Hub.lootTab = "session"; ns.Hub.sessView = "current"; ns.Hub.lootSessionView = nil; ns.Hub:Open("loot") end
 end
 
 function LT:Update()

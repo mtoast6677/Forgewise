@@ -162,7 +162,7 @@ PAGES = {
       build = function()
           local tab = Hub.lootTab or "loot"
           local items = {
-              { t = "segtabs", key = "lootTab", tabs = { { "loot", "Loot" }, { "session", "Session" }, { "players", "Players" }, { "wealth", "Wealth" } } },
+              { t = "segtabs", key = "lootTab", tabs = { { "loot", "Loot" }, { "session", "Sessions" }, { "players", "Players" }, { "wealth", "Wealth" } } },
           }
           if tab == "players" then
               local R = ns.Rolls
@@ -229,39 +229,22 @@ PAGES = {
           if tab == "session" then
               local D = ns.Drops
               if not D then return items end
-              local se = D:Session()
-              local secs = math.max(60, time() - (se.start or time()))
-              local sAH, sVen = 0, 0
-              if LL then sAH, sVen = LL:Totals({ copper = se.copper, items = se.items }) end
-              local LT = ns.LootTracker
-              local qAH, qVen, nq = 0, 0, 0
-              if LT then qAH, qVen, nq = LT:QuestTotals() end
-              if LT and LT:QuestsOn() then sAH, sVen = sAH + qAH, sVen + qVen end
-              local corpses = 0
-              for _, m in pairs(se.mobs or {}) do corpses = corpses + (m.corpses or 0) end
-              local len = (secs >= 3600 and (math.floor(secs / 3600) .. "h ") or "") .. math.floor(secs % 3600 / 60) .. "m"
-              items[#items + 1] = { t = "stats", cards = {
-                  { "AH VALUE", gold(sAH), "Every item at its AH price after the cut (vendor price if it can't be sold there), plus coins." },
-                  { "VENDOR VALUE", gold(sVen), "Every item at vendor price, plus coins: what you'd get selling it all to a vendor." },
-                  { "PER HOUR", gold(sAH / secs * 3600), "AH value per hour over this " .. len .. " session. A new session starts after 30+ minutes logged out." },
-                  { "CORPSES LOOTED", tostring(corpses), "Corpses you looted this session." },
-              } }
-              if LT and LT:QuestsOn() and nq > 0 then
-                  items[#items + 1] = { t = "text", text = ("Includes quest rewards: %s AH / %s vendor from %d quest%s (gold and reward items). Turn off under Settings > Loot & wealth.")
-                      :format(gold(qAH), gold(qVen), nq, nq == 1 and "" or "s") }
+              local past = D:Sessions()
+              local idx = Hub.lootSessionView
+              if idx and past[idx] then return Hub:SessionPage(items, past[idx], idx) end
+              Hub.lootSessionView = nil
+              items[#items + 1] = { t = "segtabs", key = "sessView", tabs = { { "current", "This session" }, { "past", "Past sessions (" .. #past .. ")" } } }
+              if (Hub.sessView or "current") == "past" then
+                  if #past == 0 then
+                      items[#items + 1] = { t = "text", text = "No past sessions yet. A session is saved here when you reset it, or when a new one starts after 30+ minutes logged out." }
+                      return items
+                  end
+                  items[#items + 1] = { t = "sesshead" }
+                  for i = #past, 1, -1 do items[#items + 1] = { t = "sessrow", se = past[i], idx = i } end
+                  items[#items + 1] = { t = "text", text = "Click a session to see everything you looted. Values use today's AH prices. The last " .. D.MAX_SESSIONS .. " sessions are kept." }
+                  return items
               end
-              items[#items + 1] = { t = "loothead" }
-              local rows, grey = LL and LL:Rows(se.items, true) or {}, nil
-              if LL then rows, grey = LL:Rows(se.items, true) end
-              for _, r in ipairs(rows) do items[#items + 1] = { t = "lootrow", r = r } end
-              if grey then items[#items + 1] = { t = "lootrow", grey = grey } end
-              if #rows == 0 and not grey then items[#items + 1] = { t = "text", text = "Nothing looted yet this session." } end
-              items[#items + 1] = { t = "actions", buttons = { { "Reset session", function()
-                      if ns.LootTracker then ns.LootTracker:AskReset() else D:ResetSession(); Hub:Render() end
-                  end },
-                  { (ns.LootTracker and ns.LootTracker:Enabled()) and "Hide loot window" or "Show loot window",
-                    function() if ns.LootTracker then ns.LootTracker:Toggle() end; Hub:Render() end } } }
-              return items
+              return Hub:SessionPage(items, D:Session())
           end
           if not LL or ns.settings.lifetimeLoot == false then
               items[#items + 1] = { t = "text", text = "Loot tracking is off. Turn it on under Settings > Loot & wealth." }
@@ -1843,6 +1826,143 @@ function B.charrow(parent, it)
         GameTooltip:Show()
     end)
     w:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return w, 22
+end
+
+-- Value of a session: AH and vendor (both incl. coins and, when counted, quest rewards)
+function Hub:SessionValues(se)
+    local LL = ns.LootLog
+    local ah, ven, qa, qv = se.copper or 0, se.copper or 0, 0, 0
+    if LL then
+        ah, ven = LL:Totals({ copper = se.copper or 0, items = se.items or {} })
+        qa, qv = LL:Totals({ copper = se.questCopper or 0, items = se.questItems or {} })
+    end
+    local LT = ns.LootTracker
+    local withQ = not LT or LT:QuestsOn()
+    if withQ then ah, ven = ah + qa, ven + qv end
+    return ah, ven, qa, qv, withQ
+end
+
+local function sessLen(secs)
+    secs = math.max(0, secs or 0)
+    return (secs >= 3600 and (math.floor(secs / 3600) .. "h ") or "") .. math.floor(secs % 3600 / 60) .. "m"
+end
+local function sessWhen(t) return t and date("%a %b %d, %I:%M %p", t):gsub(" 0", " ") or "?" end
+Hub.SessionWhen = sessWhen
+
+-- One session: stat cards, quest line, every item looted. idx = a past session.
+function Hub:SessionPage(items, se, idx)
+    local LL, D = ns.LootLog, ns.Drops
+    local past = idx ~= nil
+    if past then
+        items[#items + 1] = { t = "actions", buttons = { { "< Back to past sessions", function() Hub.lootSessionView = nil; Hub.sessView = "past"; Hub:Render() end } } }
+        items[#items + 1] = { t = "header", text = sessWhen(se.start) .. " to " .. (se.stop and date("%I:%M %p", se.stop):gsub("^0", "") or "?") }
+    end
+    local secs = math.max(60, (se.stop or time()) - (se.start or time()))
+    local sAH, sVen, qAH, qVen, withQ = Hub:SessionValues(se)
+    local nq = se.quests or 0
+    local corpses = 0
+    for _, m in pairs(se.mobs or {}) do corpses = corpses + (m.corpses or 0) end
+    local len = sessLen(secs)
+    items[#items + 1] = { t = "stats", cards = {
+        { "AH VALUE", gold(sAH), "Every item at its AH price after the cut (vendor price if it can't be sold there), plus coins." },
+        { "VENDOR VALUE", gold(sVen), "Every item at vendor price, plus coins: what you'd get selling it all to a vendor." },
+        { "PER HOUR", gold(sAH / secs * 3600), "AH value per hour over this " .. len .. " session. A new session starts after 30+ minutes logged out." },
+        { "CORPSES LOOTED", tostring(corpses), "Corpses you looted this session." },
+    } }
+    if withQ and nq > 0 then
+        items[#items + 1] = { t = "text", text = ("Includes quest rewards: %s AH / %s vendor from %d quest%s (gold and reward items). Turn off under Settings > Loot & wealth.")
+            :format(gold(qAH), gold(qVen), nq, nq == 1 and "" or "s") }
+    end
+    items[#items + 1] = { t = "loothead" }
+    local rows, grey = {}, nil
+    if LL then rows, grey = LL:Rows(se.items or {}, true) end
+    for _, r in ipairs(rows) do items[#items + 1] = { t = "lootrow", r = r } end
+    if grey then items[#items + 1] = { t = "lootrow", grey = grey } end
+    if #rows == 0 and not grey then items[#items + 1] = { t = "text", text = past and "Nothing looted this session." or "Nothing looted yet this session." } end
+    if next(se.questItems or {}) then
+        items[#items + 1] = { t = "header", text = "Quest reward items" }
+        items[#items + 1] = { t = "loothead" }
+        local qrows, qgrey = {}, nil
+        if LL then qrows, qgrey = LL:Rows(se.questItems, true) end
+        for _, r in ipairs(qrows) do items[#items + 1] = { t = "lootrow", r = r } end
+        if qgrey then items[#items + 1] = { t = "lootrow", grey = qgrey } end
+    end
+    if past then
+        items[#items + 1] = { t = "actions", buttons = { { "Delete this session", function() Hub:AskDeleteSession(idx) end } } }
+    else
+        items[#items + 1] = { t = "actions", buttons = { { "Reset session", function()
+                if ns.LootTracker then ns.LootTracker:AskReset() else D:ResetSession(); Hub:Render() end
+            end },
+            { (ns.LootTracker and ns.LootTracker:Enabled()) and "Hide loot window" or "Show loot window",
+              function() if ns.LootTracker then ns.LootTracker:Toggle() end; Hub:Render() end } } }
+        items[#items + 1] = { t = "text", text = "Resetting saves this session under Past sessions." }
+    end
+    return items
+end
+
+-- "Delete this session?" Only our own key goes into Blizzard's popup table.
+local SPD = _G.StaticPopupDialogs
+if SPD then SPD["FORGEWISE_DELETE_SESSION"] = {
+    text = "Delete this session?\n\nIts loot record can't be brought back.",
+    button1 = YES, button2 = NO,
+    OnAccept = function(self, data)
+        local i = data or Hub.pendingDeleteSession
+        if ns.Drops and i then ns.Drops:DeleteSession(i) end
+        Hub.pendingDeleteSession = nil
+        Hub.lootSessionView = nil; Hub.sessView = "past"
+        if Hub:IsShown() then Hub:Render() end
+    end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+} end
+function Hub:AskDeleteSession(i)
+    Hub.pendingDeleteSession = i
+    if SPD and StaticPopup_Show then
+        local d = StaticPopup_Show("FORGEWISE_DELETE_SESSION")
+        if type(d) == "table" then d.data = i end
+    end
+end
+
+local SS_X = { 0, 230, 320, 410, 490 }   -- started, length, AH value, vendor, items
+function B.sesshead(parent)
+    local w = acquire("sesshead", function()
+        local f = CreateFrame("Frame", nil, parent)
+        for i, lbl in ipairs({ "Started", "Length", "AH value", "Vendor", "Items" }) do
+            local t = Th:Text(f, 10, "muted", i == 1 and "LEFT" or "RIGHT")
+            if i == 1 then t:SetPoint("LEFT", 6, 0) else t:SetPoint("RIGHT", f, "LEFT", SS_X[i] + 70, 0) end
+            t:SetText(lbl)
+        end
+        return f
+    end)
+    w:SetParent(parent)
+    return w, 18
+end
+
+function B.sessrow(parent, it)
+    local w = acquire("sessrow", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f.hl = Th:Hover(f)
+        f:EnableMouse(true)
+        f.c = {}
+        for i = 1, 5 do
+            local t = Th:Text(f, 11, i == 2 and "muted" or "text", i == 1 and "LEFT" or "RIGHT")
+            if i == 1 then t:SetPoint("LEFT", 6, 0); t:SetWidth(220); t:SetWordWrap(false)
+            else t:SetPoint("RIGHT", f, "LEFT", SS_X[i] + 70, 0) end
+            f.c[i] = t
+        end
+        return f
+    end)
+    w:SetParent(parent)
+    local se = it.se
+    local ah, ven = Hub:SessionValues(se)
+    local n = 0
+    for _, q in pairs(se.items or {}) do n = n + q end
+    w.c[1]:SetText(sessWhen(se.start))
+    w.c[2]:SetText(sessLen((se.stop or time()) - (se.start or time())))
+    w.c[3]:SetText(gold(ah)); w.c[3]:SetTextColor(Th:Color("accentHi"))
+    w.c[4]:SetText(gold(ven))
+    w.c[5]:SetText(tostring(n))
+    w:SetScript("OnMouseUp", function() Hub.lootSessionView = it.idx; Hub:Render() end)
     return w, 22
 end
 

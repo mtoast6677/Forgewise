@@ -706,12 +706,49 @@ function D:Session()
     if not s.session then s.session = { start = time(), copper = 0, items = {}, mobs = {}, kills = 0 } end
     return s.session
 end
-function D:ResetSession() store().session = { start = time(), copper = 0, items = {}, mobs = {}, kills = 0 } end
--- A new session after 30+ minutes logged out (matches the luck meter's Session)
+-- Past sessions, oldest first: each is the whole session table (items, coins, quest
+-- rewards, mobs, kills) plus .stop. Kept on reset and when a new session starts.
+D.MAX_SESSIONS = 200
+function D:Sessions()
+    local s = store()
+    s.sessions = s.sessions or {}
+    return s.sessions
+end
+
+local function hasLoot(se)
+    if not se then return false end
+    return (se.copper or 0) > 0 or next(se.items or {}) ~= nil or (se.questCopper or 0) > 0
+        or next(se.questItems or {}) ~= nil or (se.kills or 0) > 0 or (se.quests or 0) > 0
+end
+D.SessionHasLoot = hasLoot
+
+-- Keep the current session in the history (empty ones aren't kept)
+function D:ArchiveSession(stop)
+    local s = store()
+    local se = s.session
+    if not hasLoot(se) then return end
+    se.stop = stop or time()
+    local list = D:Sessions()
+    list[#list + 1] = se
+    while #list > D.MAX_SESSIONS do table.remove(list, 1) end
+end
+
+function D:ResetSession(stop)
+    D:ArchiveSession(stop)
+    store().session = { start = time(), copper = 0, items = {}, mobs = {}, kills = 0 }
+end
+
+function D:DeleteSession(i)
+    local list = D:Sessions()
+    if list[i] then table.remove(list, i) end
+end
+
+-- A new session after 30+ minutes logged out (matches the luck meter's Session);
+-- the old one ends when you logged out
 ns:On("PLAYER_ENTERING_WORLD", function(isLogin)
     if not isLogin or not ns.db then return end
     local s = store()
-    if s.session and s.lastSeen and time() - s.lastSeen > 1800 then D:ResetSession() end
+    if s.session and s.lastSeen and time() - s.lastSeen > 1800 then D:ResetSession(s.lastSeen) end
 end)
 ns:On("PLAYER_LOGOUT", function() if ns.db then store().lastSeen = time() end end)
 
