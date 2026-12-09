@@ -494,16 +494,17 @@ local function bump(t, npcID, name, lvl)
     return e
 end
 
+-- Per-mob session stats from the loot window (corpses, what was on them). What YOU got
+-- (se.items, se.copper) comes from your own loot messages instead (LootTracker), so items
+-- that went to party members and the rest of a split coin pile aren't counted as yours.
 local function sessionAdd(npcID, copper, itemID, qty)
     local s = store()
     if not s.session then s.session = { start = time(), copper = 0, items = {}, mobs = {}, kills = 0 } end
     local se = s.session
-    se.copper = se.copper + (copper or 0)
     local m = se.mobs[npcID] or { copper = 0, items = {}, corpses = 0 }
     se.mobs[npcID] = m
     m.copper = m.copper + (copper or 0)
     if itemID then
-        se.items[itemID] = (se.items[itemID] or 0) + qty
         m.items[itemID] = (m.items[itemID] or 0) + qty
     end
     return m
@@ -717,7 +718,7 @@ end
 
 local function hasLoot(se)
     if not se then return false end
-    return (se.copper or 0) > 0 or next(se.items or {}) ~= nil or (se.questCopper or 0) > 0
+    return (se.copper or 0) > 0 or next(se.items or {}) ~= nil or (se.questCopper or 0) > 0 or next(se.party or {}) ~= nil
         or next(se.questItems or {}) ~= nil or (se.kills or 0) > 0 or (se.quests or 0) > 0
 end
 D.SessionHasLoot = hasLoot

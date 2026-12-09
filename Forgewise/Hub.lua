@@ -1855,7 +1855,7 @@ function Hub:SessionPage(items, se, idx)
     local LL, D = ns.LootLog, ns.Drops
     local past = idx ~= nil
     if past then
-        items[#items + 1] = { t = "actions", buttons = { { "< Back to past sessions", function() Hub.lootSessionView = nil; Hub.sessView = "past"; Hub:Render() end } } }
+        items[#items + 1] = { t = "actions", buttons = { { "< Back to past sessions", function() Hub.lootSessionView = nil; Hub.sessView = "past"; Hub.sessWho = nil; Hub:Render() end } } }
         items[#items + 1] = { t = "header", text = sessWhen(se.start) .. " to " .. (se.stop and date("%I:%M %p", se.stop):gsub("^0", "") or "?") }
     end
     local secs = math.max(60, (se.stop or time()) - (se.start or time()))
@@ -1873,6 +1873,31 @@ function Hub:SessionPage(items, se, idx)
     if withQ and nq > 0 then
         items[#items + 1] = { t = "text", text = ("Includes quest rewards: %s AH / %s vendor from %d quest%s (gold and reward items). Turn off under Settings > Loot & wealth.")
             :format(gold(qAH), gold(qVen), nq, nq == 1 and "" or "s") }
+    end
+    local party = se.party or {}
+    local np = 0
+    for _ in pairs(party) do np = np + 1 end
+    if np > 0 then
+        items[#items + 1] = { t = "segtabs", key = "sessWho", tabs = { { "me", "Your loot" }, { "party", "Party loot (" .. np .. (np == 1 and " player)" or " players)") } } }
+        if Hub.sessWho == "party" then
+            local list = {}
+            for name, its in pairs(party) do
+                local a, v = 0, 0
+                if LL then a, v = LL:Totals({ copper = 0, items = its }) end
+                list[#list + 1] = { name = name, items = its, ah = a, ven = v }
+            end
+            table.sort(list, function(x, y) return x.ah > y.ah end)
+            for _, p in ipairs(list) do
+                items[#items + 1] = { t = "header", text = ("%s  ·  %s AH  /  %s vendor"):format(p.name, gold(p.ah), gold(p.ven)) }
+                items[#items + 1] = { t = "loothead" }
+                local prow, pgrey = {}, nil
+                if LL then prow, pgrey = LL:Rows(p.items, true) end
+                for _, r in ipairs(prow) do items[#items + 1] = { t = "lootrow", r = r } end
+                if pgrey then items[#items + 1] = { t = "lootrow", grey = pgrey } end
+            end
+            items[#items + 1] = { t = "text", text = "What your party members received while you were grouped. It isn't counted in your values above." }
+            return items
+        end
     end
     items[#items + 1] = { t = "loothead" }
     local rows, grey = {}, nil
@@ -1962,7 +1987,7 @@ function B.sessrow(parent, it)
     w.c[3]:SetText(gold(ah)); w.c[3]:SetTextColor(Th:Color("accentHi"))
     w.c[4]:SetText(gold(ven))
     w.c[5]:SetText(tostring(n))
-    w:SetScript("OnMouseUp", function() Hub.lootSessionView = it.idx; Hub:Render() end)
+    w:SetScript("OnMouseUp", function() Hub.lootSessionView = it.idx; Hub.sessWho = nil; Hub:Render() end)
     return w, 22
 end
 

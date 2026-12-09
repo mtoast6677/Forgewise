@@ -237,3 +237,66 @@ end
 
 ns:On("QUEST_TURNED_IN", function(...) pcall(LT.OnQuestTurnedIn, LT, ...) end)
 ns:On("CHAT_MSG_LOOT", function(msg) pcall(LT.OnPushed, LT, msg) end)
+
+---------------------------------------------------------------------------
+-- What you (and your party) actually received
+---------------------------------------------------------------------------
+-- "You receive loot: [x]" and "You loot 1 Silver" / "Your share of the loot is ..." go to
+-- the session as yours. "Name receives loot: [x]" goes to se.party[Name], kept apart.
+local function tracking()
+    return ns.settings and not (ns.settings.lifetimeLoot == false and ns.settings.dropLookup == false)
+end
+
+local OTHERS
+local function parseOther(msg)
+    if type(msg) ~= "string" or (issecretvalue and issecretvalue(msg)) then return nil end
+    OTHERS = OTHERS or { toPattern(LOOT_ITEM_MULTIPLE or "%s receives loot: %sx%d."), toPattern(LOOT_ITEM or "%s receives loot: %s.") }
+    for _, pat in ipairs(OTHERS) do
+        local a, b, c = msg:match(pat)
+        if a then
+            local who, link = a, b
+            if who:find("|H", 1, true) then who, link = b, a end   -- argument order can differ
+            if link and link:find("|Hitem:", 1, true) then
+                who = who:gsub("%s*%+.*$", "")
+                return who, link, tonumber(c) or 1
+            end
+        end
+    end
+end
+LT.ParseOther = parseOther
+
+function LT:OnLootMsg(msg)
+    if not tracking() or not ns.Drops then return end
+    local LL = ns.LootLog
+    local link, qty = LL and LL.ParseItem(msg)
+    local se = ns.Drops:Session()
+    if link then
+        local id = tonumber(link:match("item:(%d+)"))
+        if id then se.items[id] = (se.items[id] or 0) + (qty or 1) end
+        LT:Update()
+        return
+    end
+    local who, olink, oqty = parseOther(msg)
+    if who then
+        local id = tonumber(olink:match("item:(%d+)"))
+        if not id then return end
+        se.party = se.party or {}
+        local p = se.party[who] or {}
+        se.party[who] = p
+        p[id] = (p[id] or 0) + (oqty or 1)
+    end
+end
+
+function LT:OnMoneyMsg(msg)
+    if not tracking() or not ns.Drops then return end
+    local LL = ns.LootLog
+    local c = LL and LL.ParseMoney(msg) or 0
+    if c > 0 then
+        local se = ns.Drops:Session()
+        se.copper = (se.copper or 0) + c
+        LT:Update()
+    end
+end
+
+ns:On("CHAT_MSG_LOOT", function(msg) pcall(LT.OnLootMsg, LT, msg) end)
+ns:On("CHAT_MSG_MONEY", function(msg) pcall(LT.OnMoneyMsg, LT, msg) end)

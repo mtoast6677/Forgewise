@@ -56,7 +56,8 @@ res = L.execute(r"""return function(ns)
   -- turning it off
   ns.settings.lootTrackerQuests = false
   local _, ah2 = LT:Totals()
-  check("off: window back to loot only " .. ah2, ah2 == 20000)
+  -- (the "You receive loot" line above is your loot since 1.0.75: 3 Linen now)
+  check("off: window back to loot only " .. ah2, ah2 == 25000)
   ns.settings.lootTrackerQuests = true
   -- tooltip / update don't error with quests
   LT:SetShown(true)
