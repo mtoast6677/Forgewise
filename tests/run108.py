@@ -65,7 +65,8 @@ res = L.execute(r"""return function(ns)
   H.lootSessionView = 1
   items = page.build()
   local lr = find(items, "lootrow")
-  check("past session lists its items (loot + quest reward)", #lr == 2)
+  -- Coins row (1.0.77) + loot item + quest reward item
+  check("past session lists coins, its items and quest reward", #lr == 3 and lr[1].coins == 5000)
   local cards = find(items, "stats")[1].cards
   check("AH value incl quests: " .. cards[1][2], cards[1][2] == ns:Money(5000 + 20000 + 2500 + 5000, true))
   check("back button", button(items, "< Back to past sessions") ~= nil)
