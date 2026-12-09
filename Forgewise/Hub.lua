@@ -1598,7 +1598,20 @@ function B.lootrow(parent, it)
         return f
     end)
     w:SetParent(parent)
-    if it.grey then
+    if it.coins then
+        -- Coins: the gold, silver and copper looted (your share in a group)
+        local c = it.coins
+        w.icon:SetTexture("Interface\\Icons\\INV_Misc_Coin_01")
+        w.name:SetText("Coins"); w.name:SetTextColor(1, 0.82, 0)
+        w.qty:SetText(""); w.ah:SetText(gold(c)); w.ven:SetText(gold(c))
+        w:SetScript("OnMouseUp", nil)
+        w:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText("Coins", 1, 0.82, 0)
+            GameTooltip:AddLine("Gold, silver and copper looted from corpses and containers (your share when grouped). Counted the same in AH and vendor value.", 0.8, 0.8, 0.8, true)
+            GameTooltip:Show()
+        end)
+    elseif it.grey then
         local g = it.grey
         w.icon:SetTexture(itemIcon(g.best))
         w.name:SetText("Grey items  |cff888888(" .. g.kinds .. " kinds)|r"); w.name:SetTextColor(qcolor(0))
@@ -1902,9 +1915,10 @@ function Hub:SessionPage(items, se, idx)
     items[#items + 1] = { t = "loothead" }
     local rows, grey = {}, nil
     if LL then rows, grey = LL:Rows(se.items or {}, true) end
+    if (se.copper or 0) > 0 then items[#items + 1] = { t = "lootrow", coins = se.copper } end
     for _, r in ipairs(rows) do items[#items + 1] = { t = "lootrow", r = r } end
     if grey then items[#items + 1] = { t = "lootrow", grey = grey } end
-    if #rows == 0 and not grey then items[#items + 1] = { t = "text", text = past and "Nothing looted this session." or "Nothing looted yet this session." } end
+    if #rows == 0 and not grey and (se.copper or 0) == 0 then items[#items + 1] = { t = "text", text = past and "Nothing looted this session." or "Nothing looted yet this session." } end
     if next(se.questItems or {}) then
         items[#items + 1] = { t = "header", text = "Quest reward items" }
         items[#items + 1] = { t = "loothead" }
