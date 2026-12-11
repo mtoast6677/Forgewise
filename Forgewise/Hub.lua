@@ -1576,7 +1576,7 @@ function B.lootcards(parent, it)
     for i, c in ipairs(w.cards) do
         c.label:SetText(vals[i][1]); c.big:SetText(vals[i][2])
         c:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM"); GameTooltip:SetText(vals[i][1]:lower():gsub("^%l", string.upper))
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM"); GameTooltip:SetText((vals[i][1]:lower():gsub("^%l", string.upper)))
             GameTooltip:AddLine(vals[i][3], 1, 1, 1, true); GameTooltip:Show()
         end)
         c:SetScript("OnLeave", function() GameTooltip:Hide() end)

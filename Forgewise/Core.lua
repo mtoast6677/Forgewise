@@ -1,7 +1,7 @@
 -- Forgewise: core (namespace, events, saved variables, helpers)
 local ADDON, ns = ...
 ns.name = ADDON
-ns.version = "1.0.80"
+ns.version = "1.0.81"
 ns.PATH = "Interface\\AddOns\\" .. ADDON .. "\\"   -- works whatever the folder is called
 ns.ICON = ns.PATH .. "Media\\Icon"   -- 64x64, round, for small spots (minimap, addon list)
 ns.LOGO = ns.PATH .. "Media\\Logo"   -- 256x256 ringed logo
@@ -505,6 +505,9 @@ SlashCmdList.WOWFORDUMMIES = function(msg)
     elseif cmd == "dropcheck" then
         if ns.DropsUI and ns.DropsUI.Diagnose then ns.DropsUI:Diagnose() end
         return
+    elseif cmd == "perf" then
+        ns:PerfReport(tonumber(arg) or 10)
+        return
     elseif cmd == "ahlog" then
         if ns.Auctions then ns.Auctions:PrintLog(tonumber(arg) or 25) end
         return
@@ -773,6 +776,7 @@ SlashCmdList.WOWFORDUMMIES = function(msg)
         ns:Print("/fw — dashboard (loot, wealth, luck, professions, gear, flight paths) · /fw settings — all settings · /fw list — profession list")
         ns:Print("/fw loot — everything you've looted, best first · /fw wealth — gold and item value · /fw lifetime — loot in the drop window")
         ns:Print("/fw tracker — show or hide the small session loot window (gold, AH and vendor value)")
+        ns:Print("/fw perf — how much of each frame every addon takes")
         ns:Print("/fw peers — other addon users and their versions · /fw peers check — ask your guild/group")
         ns:Print("/fw find <word> — search settings · /fw theme <look> — ember, moonwell, parchment, blizzard")
         ns:Print("/fw setup — run the setup again · /fw specs — pick the specs upgrades are scored for")
@@ -850,4 +854,34 @@ end
 
 function WoWForDummies_OnCompartmentClick()
     if ns.Hub then ns.Hub:Toggle() elseif ns.UI then ns.UI:Toggle() end
+end
+
+-- /fw perf: how much of each frame your addons take (the game's own addon profiler)
+function ns:PerfReport(top)
+    local P = C_AddOnProfiler
+    if not (P and P.GetAddOnMetric) or (P.IsEnabled and not P.IsEnabled()) then
+        ns:Print("The game's addon profiler isn't available on this client.")
+        return
+    end
+    local M = Enum and Enum.AddOnProfilerMetric or {}
+    local RECENT, PEAK = M.RecentAverageTime or 1, M.PeakTime or 4
+    local app = P.GetApplicationMetric and P.GetApplicationMetric(RECENT) or 0
+    local all = P.GetOverallMetric and P.GetOverallMetric(RECENT) or 0
+    local rows = {}
+    local n = (C_AddOns and C_AddOns.GetNumAddOns and C_AddOns.GetNumAddOns()) or 0
+    for i = 1, n do
+        local name = C_AddOns.GetAddOnInfo(i)
+        if name and C_AddOns.IsAddOnLoaded(name) then
+            local ok, v = pcall(P.GetAddOnMetric, name, RECENT)
+            local ok2, pk = pcall(P.GetAddOnMetric, name, PEAK)
+            if ok and v then rows[#rows + 1] = { name, v, ok2 and pk or 0 } end
+        end
+    end
+    table.sort(rows, function(a, b) return a[2] > b[2] end)
+    local fps = app > 0 and (" (about %d fps)"):format(math.floor(1000 / app + 0.5)) or ""
+    ns:Print(("Frame time %.1f ms%s. All addons: %.2f ms per frame (%d%%)."):format(app, fps, all, app > 0 and math.floor(all / app * 100 + 0.5) or 0))
+    for i = 1, math.min(top or 10, #rows) do
+        local r = rows[i]
+        ns:Print(("  %-26s %.2f ms per frame, worst spike %.0f ms"):format(r[1], r[2], r[3]))
+    end
 end
