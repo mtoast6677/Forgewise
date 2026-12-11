@@ -785,7 +785,7 @@ local PAGES = {
         { key = "lifetimeLoot", label = "Loot tracking", desc = "Records everything you loot (kept on even with the drop window off: AH value, vendor value and coins, best loot first, by item or by mob, for this character or your whole account." },
         { key = "lifeGreys", label = "Lifetime: list grey items", parent = "lifetimeLoot", desc = "Off: all grey items are one row with their total vendor value. On: each grey item gets its own row." },
         { key = "dropBlend", label = "Blend my own loot into drop rates", parent = "dropLookup", desc = "Off (recommended): drop rates come only from the bundled classic databases, the same for everyone. On: rates slowly shift toward what you (and other addon users, if sharing is on) actually loot in Forever. Your own loot always shows in the Lifetime tab either way." },
-        { key = "dropShare", label = "Share drop data", parent = "dropBlend", desc = "Swaps what drops from corpses with other Forgewise users in your group and guild, once a minute over the hidden addon channel. Builds accurate Forever rates much faster." },
+        { key = "dropShare", label = "Share drop data", parent = "dropLookup", desc = "Swaps what drops from corpses with other Forgewise users in your group and guild, once a minute over the hidden addon channel. Forever's new mobs (no classic data) get their drop rates from this plus your own kills; with blending on, it also shifts classic rates." },
     } },
     { key = "mmr", title = "Luck MMR", intro = "A luck rating like an arena MMR. Starts at 1500 and follows your recent rolls.", options = {
         { key = "mmrAccount", label = "Account-wide rating", desc = "One rating built from every roll by all your characters.", parent = "rolls" },

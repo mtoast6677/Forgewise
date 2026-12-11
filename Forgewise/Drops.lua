@@ -140,25 +140,28 @@ local function obsFor(npcID)
         o.name = o.name or src.name; o.lvl = o.lvl or src.lvl
     end
     o.ownK = a and a.k or 0
+    o.sharedK = b and b.k or 0
     return o
 end
 D.Observed = obsFor
 
 -- Returns { id, name, level, rank, kills, source, coins, ttk, rows = { {id, p, mult, q, o, src} } }
 -- Bundled data only by default; your own loot blends in only with dropBlend on.
+-- Mobs the classic databases don't have (Forever's new mobs) always use what you and
+-- other Forgewise users have looted from them: there's nothing else to show.
 function D:Blending() return ns.settings.dropBlend == true end
 
 function D:Lookup(npcID)
     local c = D:Classic(npcID)
     local obs = obsFor(npcID)          -- kills + time-to-kill always come from your own fights
-    local o = D:Blending() and obs or nil
-    if not c and not o then return nil end
+    local o = (D:Blending() or not c) and obs or nil
+    if not c and not (o and (o.k or 0) > 0) then return nil end
     local K = o and o.k or 0
     local W = c and PRIOR_WEIGHT or 0
     local res = {
         id = npcID, name = (c and c.name) or (o and o.name) or ("NPC " .. npcID),
         lo = c and c.lo or (o and o.lvl), hi = c and c.hi or (o and o.lvl), rank = c and c.rank or "",
-        corpses = K, kills = obs and obs.kills or 0, rows = {},
+        corpses = K, kills = obs and obs.kills or 0, rows = {}, shared = o and o.sharedK or 0,
     }
     if K == 0 then res.source = "classic"
     elseif not c then res.source = "forever"
@@ -651,8 +654,9 @@ local function groupChannel()
     if IsInGroup and IsInGroup() then return "PARTY" end
 end
 
+-- Shared whenever sharing is on (1.0.78): Forever's new mobs have no other data, so
+-- everyone's corpses count even with blending off.
 function D:Flush()
-    if not D:Blending() then return end -- sharing only matters when observed rates are used
     if not next(pending) or ns.settings.dropShare == false or InCombatLockdown() then return end
     local channels = {}
     local g = groupChannel(); if g then channels[#channels + 1] = g end

@@ -407,7 +407,7 @@ function UI:RenderNPC(items)
     local srcText = ({
         classic = "|cff999999classic 1.12 data|r",
         blend = ((ns.Theme.AC() .. "classic + %d Forever corpses|r")):format(res.corpses),
-        forever = ("|cff59ff73Forever data, %d corpses|r"):format(res.corpses),
+        forever = ("|cff59ff73Forever data, %d corpses%s|r"):format(res.corpses, res.shared and res.shared > 0 and (" (" .. res.shared .. " from other players)") or ""),
     })[res.source] or ""
     local killed
     do
