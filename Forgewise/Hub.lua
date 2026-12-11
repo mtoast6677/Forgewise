@@ -2082,14 +2082,14 @@ function Hub:AuctionsPage()
     return items
 end
 
-local AH_X = { 0, 300, 400, 540 }
+local AH_R = { nil, -232, -128, -8 }   -- right edges of columns 2-4, from the row's right side
 function B.ahhead(parent, it)
     local w = acquire("ahhead", function()
         local f = CreateFrame("Frame", nil, parent)
         f.c = {}
         for i = 1, 4 do
             local t = Th:Text(f, 10, "muted", i == 1 and "LEFT" or "RIGHT")
-            if i == 1 then t:SetPoint("LEFT", 30, 0) else t:SetPoint("RIGHT", f, "LEFT", AH_X[i] + 90, 0) end
+            if i == 1 then t:SetPoint("LEFT", 30, 0) else t:SetPoint("RIGHT", f, "RIGHT", AH_R[i], 0) end
             f.c[i] = t
         end
         return f
@@ -2106,11 +2106,11 @@ function B.ahrow(parent, it)
         f.hl = Th:Hover(f)
         f.icon = f:CreateTexture(nil, "ARTWORK"); f.icon:SetSize(20, 20); f.icon:SetPoint("LEFT", 4, 0)
         f.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-        f.name = Th:Text(f, 12, "none"); f.name:SetPoint("LEFT", 30, 0); f.name:SetWidth(260); f.name:SetWordWrap(false)
+        f.name = Th:Text(f, 12, "none"); f.name:SetPoint("LEFT", 30, 0); f.name:SetPoint("RIGHT", f, "RIGHT", -300, 0); f.name:SetWordWrap(false)
         f.c = {}
         for i = 2, 4 do
             local t = Th:Text(f, i == 3 and 12 or 11, i == 3 and "accentHi" or "dim", "RIGHT")
-            t:SetPoint("RIGHT", f, "LEFT", AH_X[i] + 90, 0)
+            t:SetPoint("RIGHT", f, "RIGHT", AH_R[i], 0)
             f.c[i] = t
         end
         return f

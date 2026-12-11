@@ -24,6 +24,15 @@ local BANDS = { [0] = 30 * 60, [1] = 2 * 3600, [2] = 12 * 3600, [3] = 48 * 3600 
 
 local function enabled() return ns.settings and ns.settings.ahTracker ~= false end
 
+-- Event log (last 100): what the game told us, so a wrong status can be traced. /fw ahlog
+function A:Log(ev, a, b)
+    local st = A:Store()
+    st.log = st.log or {}
+    local log = st.log
+    log[#log + 1] = { time(), ev, a ~= nil and tostring(a) or nil, b ~= nil and tostring(b) or nil }
+    while #log > 100 do table.remove(log, 1) end
+end
+
 function A:Store()
     local c = ns.char or {}
     c.auctions = c.auctions or { list = {} }
@@ -116,6 +125,7 @@ function A:Sync()
             e.bid = money(info.bidAmount)
             local left = info.timeLeftSeconds or (info.timeLeft and BANDS[info.timeLeft])
             if info.status == 1 then
+                if e.status ~= "sold" and e.status ~= "mail" and e.status ~= "collected" then A:Log("sync sold", e.id, e.name) end
                 markSold(e, now, info.timeLeftSeconds)
                 if e.status == "sold" and (e.price or 0) == 0 then e.price = e.buyout > 0 and e.buyout or e.bid end
             elseif e.status == "active" or e.status == "ended" then
@@ -130,6 +140,7 @@ function A:Sync()
         if e.status == "active" and e.id and not seen[e.id] then
             if e.expires and now >= e.expires - 60 then e.status = "expired" else e.status = "ended" end
             e.ended = now
+            A:Log("sync gone", e.id, (e.name or "?") .. " -> " .. e.status)
         end
     end
     A:Tick(now)
@@ -178,7 +189,18 @@ function A:OnSystem(msg)
     local now = time()
     local name = msg:match(P.sold)
     if name then
+        A:Log("sold msg", name)
         local e = oldestActive(name)
+        if not e then
+            -- the sale message is the strongest signal: if that item was just marked
+            -- cancelled / ended / expired, it actually sold
+            local best
+            for _, x in ipairs(A:List()) do
+                if x.name == name and (x.status == "canceled" or x.status == "ended" or x.status == "expired")
+                    and now - (x.ended or 0) < 48 * 3600 and (not best or (x.ended or 0) > (best.ended or 0)) then best = x end
+            end
+            if best then best.status = "active"; best.ended = nil; e = best end
+        end
         if not e then
             -- a sale of something listed before Forgewise saw it: still worth counting
             e = { name = name, qty = 1, status = "active", posted = now, unknown = true }
@@ -190,12 +212,14 @@ function A:OnSystem(msg)
     end
     name = msg:match(P.expired)
     if name then
+        A:Log("expired msg", name)
         local e = oldestActive(name)
         if e then e.status = "expired"; e.ended = now; A:Changed() end
         return
     end
     name = P.removed and msg:match(P.removed)
     if name then
+        A:Log("removed msg", name)
         local e = oldestActive(name)
         if e then e.status = "canceled"; e.ended = now; A:Changed() end
     end
@@ -284,6 +308,15 @@ function A.Until(t, now)
     return m .. "m"
 end
 
+function A:PrintLog(n)
+    local log = A:Store().log or {}
+    ns:Print(("Auction log (last %d of %d):"):format(math.min(n or 25, #log), #log))
+    for i = math.max(1, #log - (n or 25) + 1), #log do
+        local l = log[i]
+        ns:Print(("%s  %s  %s %s"):format(date("%H:%M:%S", l[1]), l[2], l[3] or "", l[4] or ""))
+    end
+end
+
 function A:ClearHistory()
     local list = A:List()
     for i = #list, 1, -1 do
@@ -300,12 +333,15 @@ local function soon(fn) if C_Timer and C_Timer.After then C_Timer.After(1, fn) e
 ns:On("AUCTION_HOUSE_SHOW", function() soon(function() A:Query() end) end)
 ns:On("AUCTION_HOUSE_AUCTION_CREATED", function() soon(function() A:Query() end) end)
 ns:On("OWNED_AUCTIONS_UPDATED", function() pcall(A.Sync, A) end)
+ns:On("AUCTION_HOUSE_AUCTION_CREATED", function(id) A:Log("AUCTION_CREATED", id) end)
 ns:On("AUCTION_CANCELED", function(id)
     local e = id and byID(id)
+    A:Log("AUCTION_CANCELED", id, e and e.name)
     if e and e.status == "active" then e.status = "canceled"; e.ended = time(); A:Changed() end
 end)
 ns:On("AUCTION_HOUSE_AUCTIONS_EXPIRED", function(id)
     local e = id and byID(id)
+    A:Log("AUCTIONS_EXPIRED", id, e and e.name)
     if e and e.status == "active" then e.status = "expired"; e.ended = time(); A:Changed() end
 end)
 ns:On("CHAT_MSG_SYSTEM", function(msg) pcall(A.OnSystem, A, msg) end)

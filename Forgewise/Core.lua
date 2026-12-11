@@ -1,7 +1,7 @@
 -- Forgewise: core (namespace, events, saved variables, helpers)
 local ADDON, ns = ...
 ns.name = ADDON
-ns.version = "1.0.79"
+ns.version = "1.0.80"
 ns.PATH = "Interface\\AddOns\\" .. ADDON .. "\\"   -- works whatever the folder is called
 ns.ICON = ns.PATH .. "Media\\Icon"   -- 64x64, round, for small spots (minimap, addon list)
 ns.LOGO = ns.PATH .. "Media\\Logo"   -- 256x256 ringed logo
@@ -504,6 +504,9 @@ SlashCmdList.WOWFORDUMMIES = function(msg)
         return
     elseif cmd == "dropcheck" then
         if ns.DropsUI and ns.DropsUI.Diagnose then ns.DropsUI:Diagnose() end
+        return
+    elseif cmd == "ahlog" then
+        if ns.Auctions then ns.Auctions:PrintLog(tonumber(arg) or 25) end
         return
     elseif cmd == "tracker" or cmd == "session" then
         if ns.LootTracker then
