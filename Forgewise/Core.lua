@@ -1,7 +1,7 @@
 -- Forgewise: core (namespace, events, saved variables, helpers)
 local ADDON, ns = ...
 ns.name = ADDON
-ns.version = "1.0.78"
+ns.version = "1.0.79"
 ns.PATH = "Interface\\AddOns\\" .. ADDON .. "\\"   -- works whatever the folder is called
 ns.ICON = ns.PATH .. "Media\\Icon"   -- 64x64, round, for small spots (minimap, addon list)
 ns.LOGO = ns.PATH .. "Media\\Logo"   -- 256x256 ringed logo
@@ -209,6 +209,7 @@ ns.defaults = {
     dropToast = true,         -- popup with the item when an epic/rare BoE drops
     dropSections = true,      -- drop window: rare drops on top, world drops at the bottom
     lifetimeLoot = true,      -- record everything you loot (Lifetime tab)
+    ahTracker = true,         -- Auctions page: your listings, sales, gold on the way
     lootTrackerQuests = true, -- session totals include quest gold + reward items
     lootTracker = false,      -- small on-screen window: AH and vendor value looted this session (minimap right-click or Settings)
     lifeGreys = false,        -- Lifetime tab: list grey items one by one (off = one "Grey items" row)

@@ -2,7 +2,7 @@
 ## Title: |cffd4a24cForgewise|r
 ## Notes: Profitable crafts, cheapest skill-ups, gear upgrades, loot and wealth tracking, drop lookup, luck MMR and shared Auctionator prices for WoW Forever.
 ## Author: Chris
-## Version: 1.0.78
+## Version: 1.0.79
 ## OptionalDeps: Auctionator, Polestar
 ## SavedVariables: ForgewiseDB
 ## SavedVariablesPerCharacter: ForgewiseCharDB
@@ -49,6 +49,7 @@ Drops.lua
 DropsUI.lua
 LootLog.lua
 LootTracker.lua
+Auctions.lua
 Wealth.lua
 History.lua
 Hub.lua

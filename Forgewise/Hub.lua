@@ -274,6 +274,9 @@ PAGES = {
           end
           return items
       end },
+    { key = "auctions", section = "info", title = "Auctions", icon = "Interface\\Icons\\INV_Letter_15",
+      intro = "What you have listed on the auction house, what sold, and the gold on its way to your mailbox.",
+      build = function() return Hub:AuctionsPage() end },
     { key = "luck", section = "info", title = "Luck", icon = "Interface\\Icons\\INV_Misc_Dice_02",
       intro = "Loot roll luck and Luck MMR for you, your group and everyone you've rolled with.",
       build = function()
@@ -692,6 +695,7 @@ PAGES = {
               { t = "check", opt = { key = "lootTracker", label = "Session loot window", desc = "A small window showing the gold, AH value and vendor value you've looted this session. Drag to move, right-click to reset. Also /fw tracker.",
                   get = function() return ns.LootTracker and ns.LootTracker:Enabled() end,
                   set = function(v) if ns.LootTracker then ns.LootTracker:SetShown(v) end end } },
+              { t = "check", opt = { key = "ahTracker", label = "Track my auctions", desc = "Keeps a list of what you've listed on the auction house and what sold, and estimates the gold on its way to your mailbox (Auctions page and Dashboard)." } },
               { t = "check", opt = { key = "lootTrackerQuests", label = "Count quest rewards", desc = "Add quest gold and quest reward items to the session's AH and vendor value. Hover the window to see loot and quests apart." } },
               { t = "check", opt = { key = "lifeGreys", label = "Drop window: list grey items", desc = "In the drop window's Lifetime tab, list each grey item on its own row. The Loot page always groups them.", default = false, parent = "lifetimeLoot" } },
               { t = "check", opt = { key = "wealth", label = "Track wealth", desc = "Remember each character's gold, bags and bank." } },
@@ -1222,6 +1226,18 @@ function Hub:DashData()
                 big = gold(ch.total), l1 = "Account: " .. gold(ac.total),
                 l2 = "Gold this session: " .. (d == 0 and "--" or (d > 0 and Th:Wrap("good", "+" .. gold(d)) or Th:Wrap("bad", "-" .. gold(-d)))) }
         end
+    end
+    -- Auctions
+    local AU = ns.Auctions
+    if AU and ns.settings.ahTracker ~= false then
+        local s = AU:Summary()
+        local l2
+        if s.sold > 0 then l2 = Th:Wrap("good", gold(s.incoming)) .. " arriving" .. (s.nextAt and (" in " .. AU.Until(s.nextAt)) or "")
+        elseif s.mail > 0 then l2 = Th:Wrap("good", gold(s.mailGold)) .. " waiting in your mailbox"
+        else l2 = "Sold in the last day: " .. s.soldDay end
+        cards[#cards + 1] = { page = "auctions", icon = "Interface\\Icons\\INV_Letter_15", label = "AUCTIONS",
+            big = s.active .. " listed", l1 = s.active > 0 and ("Worth " .. gold(s.activeValue)) or "Visit the auction house to load your listings",
+            l2 = l2 }
     end
     -- Luck
     if ns.Rolls and ns.settings.rolls ~= false then
@@ -2002,6 +2018,118 @@ function B.sessrow(parent, it)
     w.c[4]:SetText(gold(ven))
     w.c[5]:SetText(tostring(n))
     w:SetScript("OnMouseUp", function() Hub.lootSessionView = it.idx; Hub.sessWho = nil; Hub:Render() end)
+    return w, 22
+end
+
+-- Auctions page
+local function clock(t) return t and (date("%I:%M %p", t):gsub("^0", "")) or "?" end
+function Hub:AuctionsPage()
+    local AU = ns.Auctions
+    local items = {}
+    if not AU then return items end
+    if ns.settings.ahTracker == false then
+        items[#items + 1] = { t = "text", text = "Auction tracking is off. Turn it on under Settings > Loot & wealth." }
+        return items
+    end
+    local now = time()
+    local s = AU:Summary(now)
+    local g = AU:Groups(now)
+    items[#items + 1] = { t = "stats", cards = {
+        { "LISTED", tostring(s.active), "Auctions still up. Worth " .. gold(s.activeValue) .. " at your buyout prices." },
+        { "ON THE WAY", gold(s.incoming), "Gold from sales that hasn't reached your mailbox yet: the sale price minus the 5% auction house cut. Your deposit comes back on top." },
+        { "NEXT DELIVERY", s.nextAt and AU.Until(s.nextAt, now) or "--", s.nextAt and ("Due at " .. clock(s.nextAt) .. ". Auction mail takes 60 minutes in WoW Forever." .. (s.lastAt and s.lastAt ~= s.nextAt and (" All of it by " .. clock(s.lastAt) .. ".") or "")) or "Nothing on the way." },
+        { "IN YOUR MAILBOX", gold(s.mailGold), "Gold from sales that should be waiting in your mailbox now." },
+    } }
+    local function soldRow(e, when)
+        return { t = "ahrow", e = e, c2 = (e.qty or 1) > 1 and ("x" .. e.qty) or "",
+            c3 = e.unknown and "?" or gold(AU:Net(e.price)), c4 = when, good = true }
+    end
+    if #g.sold > 0 then
+        items[#items + 1] = { t = "header", text = "Sold: on the way to your mailbox" }
+        items[#items + 1] = { t = "ahhead", labels = { "Item", "Qty", "You get", "Arrives" } }
+        for _, e in ipairs(g.sold) do items[#items + 1] = soldRow(e, "in " .. AU.Until(e.deliverAt, now) .. " (" .. clock(e.deliverAt) .. ")") end
+    end
+    if #g.mail > 0 then
+        items[#items + 1] = { t = "header", text = "Sold: waiting in your mailbox" }
+        items[#items + 1] = { t = "ahhead", labels = { "Item", "Qty", "You get", "Arrived" } }
+        for _, e in ipairs(g.mail) do items[#items + 1] = soldRow(e, clock(e.arrived or e.deliverAt)) end
+    end
+    items[#items + 1] = { t = "header", text = "Listed" }
+    if #g.active == 0 then
+        items[#items + 1] = { t = "text", text = "Nothing listed that Forgewise knows of. Open the auction house once to load your listings; new ones are picked up as you post them." }
+    else
+        items[#items + 1] = { t = "ahhead", labels = { "Item", "Qty", "Buyout", "Time left" } }
+        for _, e in ipairs(g.active) do
+            items[#items + 1] = { t = "ahrow", e = e, c2 = (e.qty or 1) > 1 and ("x" .. e.qty) or "",
+                c3 = gold((e.buyout and e.buyout > 0) and e.buyout or (e.bid or 0)),
+                c4 = e.expires and ("~" .. AU.Until(e.expires, now)) or "?" }
+        end
+    end
+    if #g.history > 0 then
+        items[#items + 1] = { t = "header", text = "History" }
+        items[#items + 1] = { t = "ahhead", labels = { "Item", "Result", "Got", "When" } }
+        local RES = { collected = "Sold", expired = "Expired", canceled = "Cancelled", ended = "Ended" }
+        for i = 1, math.min(#g.history, 50) do
+            local e = g.history[i]
+            local t = e.ended or e.soldAt
+            items[#items + 1] = { t = "ahrow", e = e, c2 = RES[e.status] or e.status,
+                c3 = e.status == "collected" and (e.unknown and "?" or gold(AU:Net(e.price))) or "--",
+                c4 = t and date("%b %d, ", t) .. clock(t) or "", good = e.status == "collected", bad = e.status == "expired" }
+        end
+        items[#items + 1] = { t = "actions", buttons = { { "Clear history", function() AU:ClearHistory(); Hub:Render() end } } }
+    end
+    items[#items + 1] = { t = "text", text = "Your listings load whenever you're at the auction house. Sales and expiries are picked up anywhere from the game's messages. Gold shown is the sale price minus the 5% auction house cut. Sold auction mail takes 60 minutes in WoW Forever." }
+    return items
+end
+
+local AH_X = { 0, 300, 400, 540 }
+function B.ahhead(parent, it)
+    local w = acquire("ahhead", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f.c = {}
+        for i = 1, 4 do
+            local t = Th:Text(f, 10, "muted", i == 1 and "LEFT" or "RIGHT")
+            if i == 1 then t:SetPoint("LEFT", 30, 0) else t:SetPoint("RIGHT", f, "LEFT", AH_X[i] + 90, 0) end
+            f.c[i] = t
+        end
+        return f
+    end)
+    w:SetParent(parent)
+    for i = 1, 4 do w.c[i]:SetText(it.labels and it.labels[i] or "") end
+    return w, 18
+end
+
+function B.ahrow(parent, it)
+    local w = acquire("ahrow", function()
+        local f = CreateFrame("Frame", nil, parent)
+        f:EnableMouse(true)
+        f.hl = Th:Hover(f)
+        f.icon = f:CreateTexture(nil, "ARTWORK"); f.icon:SetSize(20, 20); f.icon:SetPoint("LEFT", 4, 0)
+        f.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+        f.name = Th:Text(f, 12, "none"); f.name:SetPoint("LEFT", 30, 0); f.name:SetWidth(260); f.name:SetWordWrap(false)
+        f.c = {}
+        for i = 2, 4 do
+            local t = Th:Text(f, i == 3 and 12 or 11, i == 3 and "accentHi" or "dim", "RIGHT")
+            t:SetPoint("RIGHT", f, "LEFT", AH_X[i] + 90, 0)
+            f.c[i] = t
+        end
+        return f
+    end)
+    w:SetParent(parent)
+    local e = it.e
+    w.icon:SetTexture(e.itemID and itemIcon(e.itemID) or "Interface\\Icons\\INV_Misc_QuestionMark")
+    local q = e.itemID and C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(e.itemID)
+    w.name:SetText(e.name or (e.itemID and ("item:" .. e.itemID)) or "?"); w.name:SetTextColor(qcolor(q or 1))
+    w.c[2]:SetText(it.c2 or ""); w.c[3]:SetText(it.c3 or ""); w.c[4]:SetText(it.c4 or "")
+    if it.bad then w.c[2]:SetTextColor(Th:Color("bad")) elseif it.good then w.c[2]:SetTextColor(Th:Color("good")) else w.c[2]:SetTextColor(Th:Color("dim")) end
+    w:SetScript("OnEnter", function(self)
+        if e.link or e.itemID then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            if e.link then GameTooltip:SetHyperlink(e.link) else GameTooltip:SetItemByID(e.itemID) end
+            GameTooltip:Show()
+        end
+    end)
+    w:SetScript("OnLeave", function() GameTooltip:Hide() end)
     return w, 22
 end
 

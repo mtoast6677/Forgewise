@@ -43,7 +43,7 @@ res = L.execute(r"""return function(ns)
   -- rail shows only tracking pages, Dashboard mode lit
   local infoShown, setShown = 0, 0
   for _, b in ipairs(F.nav) do if b.shown then if b.section == "info" then infoShown = infoShown + 1 else setShown = setShown + 1 end end end
-  check("dashboard rail: tracking pages only (" .. infoShown .. "/" .. setShown .. ")", infoShown == 5 and setShown == 0)
+  check("dashboard rail: tracking pages only (" .. infoShown .. "/" .. setShown .. ")", infoShown == 6 and setShown == 0)   -- 6 since Auctions (1.0.79)
   -- a dashboard card opens its page
   for _, c in ipairs(dash.cards) do if c.page == "luck" then c:GetScript("OnClick")(c) end end
   check("card opens Luck", Hub:Current() == "luck")
