@@ -1,7 +1,7 @@
 -- Forgewise: core (namespace, events, saved variables, helpers)
 local ADDON, ns = ...
 ns.name = ADDON
-ns.version = "1.0.81"
+ns.version = "1.0.82"
 ns.PATH = "Interface\\AddOns\\" .. ADDON .. "\\"   -- works whatever the folder is called
 ns.ICON = ns.PATH .. "Media\\Icon"   -- 64x64, round, for small spots (minimap, addon list)
 ns.LOGO = ns.PATH .. "Media\\Logo"   -- 256x256 ringed logo
@@ -209,6 +209,7 @@ ns.defaults = {
     dropToast = true,         -- popup with the item when an epic/rare BoE drops
     dropSections = true,      -- drop window: rare drops on top, world drops at the bottom
     lifetimeLoot = true,      -- record everything you loot (Lifetime tab)
+    rollWindow = false,       -- small loot rolls window (/fw rolls); stays up once shown
     ahTracker = true,         -- Auctions page: your listings, sales, gold on the way
     lootTrackerQuests = true, -- session totals include quest gold + reward items
     lootTracker = false,      -- small on-screen window: AH and vendor value looted this session (minimap right-click or Settings)
@@ -505,6 +506,12 @@ SlashCmdList.WOWFORDUMMIES = function(msg)
     elseif cmd == "dropcheck" then
         if ns.DropsUI and ns.DropsUI.Diagnose then ns.DropsUI:Diagnose() end
         return
+    elseif cmd == "rolls" then
+        if ns.RollWatch then
+            ns.RollWatch:Toggle()
+            ns:Print("Loot rolls window " .. (ns.RollWatch:Enabled() and "shown. It stays up until you close it or type /fw rolls again." or "hidden."))
+        end
+        return
     elseif cmd == "perf" then
         ns:PerfReport(tonumber(arg) or 10)
         return
@@ -777,6 +784,7 @@ SlashCmdList.WOWFORDUMMIES = function(msg)
         ns:Print("/fw loot — everything you've looted, best first · /fw wealth — gold and item value · /fw lifetime — loot in the drop window")
         ns:Print("/fw tracker — show or hide the small session loot window (gold, AH and vendor value)")
         ns:Print("/fw perf — how much of each frame every addon takes")
+        ns:Print("/fw rolls — show or hide the small loot rolls window (what's being rolled for, who needed)")
         ns:Print("/fw peers — other addon users and their versions · /fw peers check — ask your guild/group")
         ns:Print("/fw find <word> — search settings · /fw theme <look> — ember, moonwell, parchment, blizzard")
         ns:Print("/fw setup — run the setup again · /fw specs — pick the specs upgrades are scored for")

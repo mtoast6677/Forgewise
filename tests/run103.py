@@ -56,7 +56,8 @@ res.append(run("{ settings = { tooltipRoles = true, lootTracker = true }, lootTr
   MB:GetScript("OnClick")(MB, "RightButton")
   local MM = _G.ForgewiseMinimapMenu
   check("right-click opens the menu", MM ~= nil and MM:IsShown())
-  check("menu: Session loot and Luck meter", #H.MINIMAP_MENU == 2 and H.MINIMAP_MENU[1].label == "Session loot" and H.MINIMAP_MENU[2].label == "Luck meter")
+  -- 1.0.82 added Loot rolls between them
+  check("menu: Session loot, Loot rolls, Luck meter", #H.MINIMAP_MENU == 3 and H.MINIMAP_MENU[1].label == "Session loot" and H.MINIMAP_MENU[2].label == "Loot rolls" and H.MINIMAP_MENU[3].label == "Luck meter")
   check("session box ticked", MM.rows[1].box.on == true)
   MM.rows[1]:GetScript("OnClick")(MM.rows[1])
   check("click turns session loot off", LT:Enabled() == false and not F:IsShown() and MM.rows[1].box.on == false)
@@ -64,9 +65,9 @@ res.append(run("{ settings = { tooltipRoles = true, lootTracker = true }, lootTr
   check("click turns it back on", LT:Enabled() == true and F:IsShown())
   local M = ns.LuckMeter
   M:Hide(); ns.settings.luckShown = false
-  MM.rows[2]:GetScript("OnClick")(MM.rows[2])
-  check("click shows luck meter", M:IsShown() and ns.settings.luckShown == true and MM.rows[2].box.on == true)
-  MM.rows[2]:GetScript("OnClick")(MM.rows[2])
+  MM.rows[3]:GetScript("OnClick")(MM.rows[3])
+  check("click shows luck meter", M:IsShown() and ns.settings.luckShown == true and MM.rows[3].box.on == true)
+  MM.rows[3]:GetScript("OnClick")(MM.rows[3])
   check("click hides luck meter", not M:IsShown() and ns.settings.luckShown == false)
   check("left-click still opens Forgewise", pcall(function() MB:GetScript("OnClick")(MB, "LeftButton") end))
 
@@ -77,7 +78,7 @@ res.append(run("{ settings = { tooltipRoles = true, lootTracker = true }, lootTr
         CreateCheckbox = function(self, label, isSel, setSel) made[#made + 1] = { label, isSel, setSel } end }
       gen(owner, root) end }
   MB:GetScript("OnClick")(MB, "RightButton")
-  check("MenuUtil menu: 2 checkboxes", #made == 2 and made[1][1] == "Session loot")
+  check("MenuUtil menu: 3 checkboxes", #made == 3 and made[1][1] == "Session loot")
   check("MenuUtil reflects state", made[1][2]() == true)
   made[1][3]()
   check("MenuUtil click toggles", LT:Enabled() == false)
