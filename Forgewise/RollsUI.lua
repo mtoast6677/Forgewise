@@ -204,7 +204,7 @@ menu:SetScript("OnEvent", function(self)
 end)
 
 title:SetScript("OnClick", function()
-    if menu:IsShown() then menu:Hide() else menu:Show() end
+    if menu:IsShown() then menu:Hide() else menu:Show(); Th:PlacePopup(menu, title, "left") end
 end)
 M:HookScript("OnHide", function() menu:Hide() end)
 
@@ -424,8 +424,8 @@ M:HookScript("OnHide", function() amenu:Hide() end)
 local function openAnnounce(btn)
     if amenu:IsShown() and amenu.owner == btn then amenu:Hide(); return end
     amenu.owner = btn
-    amenu:ClearAllPoints(); amenu:SetPoint("TOPRIGHT", btn, "BOTTOMRIGHT", 0, -2)
     amenu:Show()
+    Th:PlacePopup(amenu, btn, "right")
 end
 amenu:SetScript("OnEvent", function(self)
     if not self:IsMouseOver() and not (self.owner and self.owner:IsMouseOver()) then self:Hide() end
@@ -531,7 +531,9 @@ opts:SetScript("OnHide", function(self) self:UnregisterEvent("GLOBAL_MOUSE_DOWN"
 opts:SetScript("OnEvent", function(self)
     if not self:IsMouseOver() and not optsBtn:IsMouseOver() then self:Hide() end
 end)
-optsBtn:SetScript("OnClick", function() if opts:IsShown() then opts:Hide() else opts:Show() end end)
+optsBtn:SetScript("OnClick", function()
+    if opts:IsShown() then opts:Hide() else opts:Show(); Th:PlacePopup(opts, optsBtn, "right") end
+end)
 M:HookScript("OnHide", function() opts:Hide() end)
 
 -- scope tabs

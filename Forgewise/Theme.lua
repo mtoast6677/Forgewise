@@ -360,3 +360,31 @@ function T:Hover(frame)
     paint(); T:OnChange(paint)
     return h
 end
+
+-- Open a popup menu next to its button without going off screen: below the button,
+-- lined up with its right edge (side "right") or left edge (side "left"); flips to the
+-- other edge or above the button when there's no room, and is clamped to the screen.
+function T:PlacePopup(p, anchor, side)
+    p:ClearAllPoints()
+    p:SetClampedToScreen(true)
+    local ui = UIParent:GetEffectiveScale() or 1
+    local as = (anchor:GetEffectiveScale() or 1) / ui
+    local ps = (p:GetEffectiveScale() or 1) / ui
+    local aL, aR, aT, aB = anchor:GetLeft(), anchor:GetRight(), anchor:GetTop(), anchor:GetBottom()
+    local W, H = UIParent:GetWidth() or 0, UIParent:GetHeight() or 0
+    local pw, ph = (p:GetWidth() or 0) * ps, (p:GetHeight() or 0) * ps
+    side = side or "right"
+    if aL and aR and aT and aB and W > 0 and H > 0 then
+        aL, aR, aT, aB = aL * as, aR * as, aT * as, aB * as
+        if side == "right" and aR - pw < 0 then side = "left" end
+        if side == "left" and aL + pw > W then side = "right" end
+        local below = not (aB - 2 - ph < 0 and aT + 2 + ph <= H)
+        local h = side == "right" and "RIGHT" or "LEFT"
+        if below then p:SetPoint("TOP" .. h, anchor, "BOTTOM" .. h, 0, -2)
+        else p:SetPoint("BOTTOM" .. h, anchor, "TOP" .. h, 0, 2) end
+        return side, below
+    end
+    local h = side == "right" and "RIGHT" or "LEFT"
+    p:SetPoint("TOP" .. h, anchor, "BOTTOM" .. h, 0, -2)
+    return side, true
+end
