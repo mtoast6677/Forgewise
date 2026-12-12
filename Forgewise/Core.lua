@@ -1,7 +1,7 @@
 -- Forgewise: core (namespace, events, saved variables, helpers)
 local ADDON, ns = ...
 ns.name = ADDON
-ns.version = "1.0.84"
+ns.version = "1.0.85"
 ns.PATH = "Interface\\AddOns\\" .. ADDON .. "\\"   -- works whatever the folder is called
 ns.ICON = ns.PATH .. "Media\\Icon"   -- 64x64, round, for small spots (minimap, addon list)
 ns.LOGO = ns.PATH .. "Media\\Logo"   -- 256x256 ringed logo
@@ -209,6 +209,8 @@ ns.defaults = {
     dropToast = true,         -- popup with the item when an epic/rare BoE drops
     dropSections = true,      -- drop window: rare drops on top, world drops at the bottom
     lifetimeLoot = true,      -- record everything you loot (Lifetime tab)
+    bisGlow = true,           -- BiS drops glow on the loot window / roll frames (needs AtlasLoot BiS ToolTip)
+    bisGlowOffspec = true,    -- off-spec BiS drops glow too (pink / teal / silver)
     rollWindow = false,       -- small loot rolls window (/fw rolls); stays up once shown
     ahTracker = true,         -- Auctions page: your listings, sales, gold on the way
     lootTrackerQuests = true, -- session totals include quest gold + reward items

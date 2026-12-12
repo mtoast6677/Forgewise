@@ -695,6 +695,8 @@ PAGES = {
               { t = "check", opt = { key = "lootTracker", label = "Session loot window", desc = "A small window showing the gold, AH value and vendor value you've looted this session. Drag to move, right-click to reset. Also /fw tracker.",
                   get = function() return ns.LootTracker and ns.LootTracker:Enabled() end,
                   set = function(v) if ns.LootTracker then ns.LootTracker:SetShown(v) end end } },
+              { t = "check", opt = { key = "bisGlow", label = "Glow BiS drops", desc = "Drops on a BiS list for the spec you're in glow on the loot window and roll frames when they beat what you wear: orange BiS, purple top 5, blue top 10. Needs the AtlasLoot Forever BiS ToolTip addon for the lists." } },
+              { t = "check", opt = { key = "bisGlowOffspec", label = "Off-spec BiS too", parent = "bisGlow", desc = "Your other picked specs (/fw specs) glow pink (BiS), teal (top 5) or silver (top 10) with an OS tag." } },
               { t = "check", opt = { key = "ahTracker", label = "Track my auctions", desc = "Keeps a list of what you've listed on the auction house and what sold, and estimates the gold on its way to your mailbox (Auctions page and Dashboard)." } },
               { t = "check", opt = { key = "lootTrackerQuests", label = "Count quest rewards", desc = "Add quest gold and quest reward items to the session's AH and vendor value. Hover the window to see loot and quests apart." } },
               { t = "check", opt = { key = "lifeGreys", label = "Drop window: list grey items", desc = "In the drop window's Lifetime tab, list each grey item on its own row. The Loot page always groups them.", default = false, parent = "lifetimeLoot" } },
