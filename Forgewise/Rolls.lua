@@ -194,10 +194,14 @@ function R:RequestGuild()
     if C_GuildInfo and C_GuildInfo.GuildRoster then pcall(C_GuildInfo.GuildRoster)
     elseif GuildRoster then pcall(GuildRoster) end
 end
+-- The game fires this hundreds of times a session; reading a big roster each time adds up.
+-- Read it at most once every 10 seconds (straight away when the Guild tab is open).
 ns:On("GUILD_ROSTER_UPDATE", function()
-    R:ReadGuild()
     local H = ns.Hub
-    if H and H.IsShown and H:IsShown() and H:Current() == "loot" and H.lootTab == "players" and H.lootPlayerShow == "guild" then pcall(H.Render, H) end
+    local watching = H and H.IsShown and H:IsShown() and H:Current() == "loot" and H.lootTab == "players" and H.lootPlayerShow == "guild"
+    if not watching and next(guild) and time() - guildAt < 10 then return end
+    R:ReadGuild()
+    if watching then pcall(H.Render, H) end
 end)
 
 -- Everyone whose loot you've seen (all characters): favorites first, then most loot value.
@@ -296,7 +300,7 @@ end
 -- One name per player everywhere: "Bob" on your realm, "Bob-Realm" from other realms
 -- (matches how chat, loot history and addon messages name them).
 function R:UnitKey(unit)
-    local full = GetUnitName and GetUnitName(unit, true) or UnitName(unit)
+    local full = ns.Open(GetUnitName and GetUnitName(unit, true) or UnitName(unit))
     if not full then return nil end
     if Ambiguate then full = Ambiguate(full, "none") end
     return full
@@ -306,8 +310,8 @@ local function firstToken(name) return name and name:match("^[^%s%-]+") end
 local function aliases(unit)
     local out = {}
     local function add(n) if n and n ~= "" then out[n] = true; local f = firstToken(n); if f then out[f] = true end end end
-    add(R:UnitKey(unit)); add(UnitName(unit))
-    if GetUnitName then add(GetUnitName(unit, false)) end
+    add(R:UnitKey(unit)); add(ns.Open(UnitName(unit)))
+    if GetUnitName then add(ns.Open(GetUnitName(unit, false))) end
     return out
 end
 
@@ -955,7 +959,7 @@ function R:GroupNames()
     if not (IsInGroup and IsInGroup()) then return nil end
     local set = { units = {} }
     local function addUnit(u)
-        set.units[u] = R:UnitKey(u) or UnitName(u)
+        set.units[u] = R:UnitKey(u) or ns.Open(UnitName(u))
         for n in pairs(aliases(u)) do if not set[n] then set[n] = u end end
     end
     addUnit("player")

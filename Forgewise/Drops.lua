@@ -553,7 +553,7 @@ function D:OnLootReady()
                         countedCorpse[guid] = now
                         newCorpse[guid] = npcID
                         local c = D:Classic(npcID)
-                        local e = bump(s.own, npcID, c and c.name or (UnitExists("target") and UnitGUID("target") == guid and UnitName("target")), nil)
+                        local e = bump(s.own, npcID, c and c.name or (UnitExists("target") and ns.Open(UnitGUID("target")) == guid and ns.Open(UnitName("target"))), nil)
                         e.k = e.k + 1
                         local p = bump(pending, npcID); p.k = p.k + 1
                         local m = sessionAdd(npcID, 0)
@@ -726,6 +726,10 @@ D.MAX_SESSIONS = 200
 function D:Sessions()
     local s = store()
     s.sessions = s.sessions or {}
+    if not s.sessionsSlim then   -- sessions saved before 1.0.87
+        s.sessionsSlim = true
+        for _, se in ipairs(s.sessions) do D.SlimSession(se) end
+    end
     return s.sessions
 end
 
@@ -742,9 +746,18 @@ function D:ArchiveSession(stop)
     local se = s.session
     if not hasLoot(se) then return end
     se.stop = stop or time()
+    D.SlimSession(se)
     local list = D:Sessions()
     list[#list + 1] = se
     while #list > D.MAX_SESSIONS do table.remove(list, 1) end
+end
+
+-- A past session doesn't need what dropped from each mob (the session's own item list has
+-- it all): keep each mob's corpse and kill counts. Saves ~80% of the space per session.
+function D.SlimSession(se)
+    for id, m in pairs(se.mobs or {}) do
+        if type(m) == "table" then se.mobs[id] = { corpses = m.corpses, kills = m.kills } end
+    end
 end
 
 function D:ResetSession(stop)

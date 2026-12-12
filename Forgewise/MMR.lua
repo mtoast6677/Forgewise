@@ -201,11 +201,13 @@ end
 local function onUnitTooltip(tt)
     if tt ~= GameTooltip or not ns.settings.mmrTooltip or not MMR:Enabled() or ns.settings.rolls == false or InCombatLockdown() then return end
     local ok, _, unit = pcall(tt.GetUnit, tt)
-    if not ok or not unit or not UnitIsPlayer(unit) then return end
-    local name = R:UnitKey(unit) or UnitName(unit)
+    unit = ok and ns.Open(unit) or nil
+    if not unit or not UnitIsPlayer(unit) then return end
+    local name = R:UnitKey(unit) or ns.Open(UnitName(unit))
+    if not name then return end   -- hidden in instances
     local lines, any = MMR:Lines(name)
     if name ~= UnitName("player") and not (cache()[short(name)]) and UnitFactionGroup(unit) == UnitFactionGroup("player") then
-        MMR:Request(GetUnitName and GetUnitName(unit, true) or name)
+        MMR:Request(ns.Open(GetUnitName and GetUnitName(unit, true)) or name)
     end
     if not any then return end
     for _, l in ipairs(lines) do tt:AddDoubleLine((ns.Theme.AC()) .. l[1] .. "|r", l[2]) end

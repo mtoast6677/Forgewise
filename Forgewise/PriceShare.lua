@@ -24,7 +24,8 @@ ns.PriceShare = PS
 local PREFIX = "WFDAH"
 local MAX_LEN = 250
 local SEND_EVERY = 1.5     -- seconds between messages (WoW throttles addon comms)
-local MAX_AGE_DAYS = 3     -- reports older than this are ignored
+local MAX_AGE_DAYS = 3     -- reports older than this are ignored (and deleted at login)
+PS.MAX_AGE_DAYS = MAX_AGE_DAYS
 local AGREE = 1.5          -- two reports agree when within 50% of each other
 local MAX_PRICE = 10000 * 10000 -- 10,000g sanity cap
 local REPORTS = 6
@@ -40,6 +41,23 @@ local function store()
     return ns.db.ahShare[m]
 end
 PS.stats = { sent = 0, received = 0, peers = {} }
+
+-- Reports older than MAX_AGE_DAYS are never used again: delete them (and empty items).
+function PS:Prune()
+    if not ns.db or not ns.db.ahShare then return 0 end
+    local cut, n = today() - (PS.MAX_AGE_DAYS or 3) - 1, 0
+    for _, items in pairs(ns.db.ahShare) do
+        for id, reps in pairs(items) do
+            if type(reps) == "table" then
+                for i = #reps, 1, -1 do
+                    if type(reps[i]) ~= "table" or (reps[i][3] or 0) < cut then table.remove(reps, i); n = n + 1 end
+                end
+                if #reps == 0 then items[id] = nil end
+            end
+        end
+    end
+    return n
+end
 PS.OLD_GAP = 45            -- seconds between request parts for versions before 1.0.53
 
 ---------------------------------------------------------------------------
@@ -723,3 +741,5 @@ function PS:Status()
     return { items = items, peers = peers, sent = PS.stats.sent, received = PS.stats.received, queued = #queue, last = PS.lastShared,
         lastPull = PS.lastPull, market = market() }
 end
+
+ns:WhenReady(function() pcall(PS.Prune, PS) end)

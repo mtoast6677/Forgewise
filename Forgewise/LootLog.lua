@@ -109,7 +109,7 @@ function L:OnLootReady()
                 m.k = m.k + 1
                 if not m.name then
                     local c = ns.Drops:Classic(npcID)
-                    m.name = c and c.name or (UnitGUID("target") == guid and UnitName("target")) or nil
+                    m.name = c and c.name or (ns.Open(UnitGUID("target")) == guid and ns.Open(UnitName("target"))) or nil
                 end
             end
             local slotType = GetLootSlotType and GetLootSlotType(slot)

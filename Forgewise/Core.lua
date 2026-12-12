@@ -1,7 +1,7 @@
 -- Forgewise: core (namespace, events, saved variables, helpers)
 local ADDON, ns = ...
 ns.name = ADDON
-ns.version = "1.0.86"
+ns.version = "1.0.87"
 ns.PATH = "Interface\\AddOns\\" .. ADDON .. "\\"   -- works whatever the folder is called
 ns.ICON = ns.PATH .. "Media\\Icon"   -- 64x64, round, for small spots (minimap, addon list)
 ns.LOGO = ns.PATH .. "Media\\Logo"   -- 256x256 ringed logo
@@ -71,6 +71,13 @@ end)
 
 -- Collapse bursts of events into a single call.
 local pending = {}
+-- A value the game hides from addons (names/GUIDs in instances) becomes nil: comparing,
+-- indexing or concatenating a hidden value is an error.
+function ns.Open(v)
+    if v ~= nil and issecretvalue and issecretvalue(v) then return nil end
+    return v
+end
+
 function ns:Debounce(key, delay, fn)
     if pending[key] then return end
     pending[key] = true

@@ -778,7 +778,7 @@ function Hub:LuckPlayers(groupOnly)
         out[#out + 1] = { name = name, class = class or (life and life.class), mmr = v, src = src, unit = unit,
             luck = ls and ls.overallP, n = ls and ls.n or 0, sessLuck = ss and ss.overallP, sessN = ss and ss.n or 0,
             me = name == UnitName("player") }
-        if unit and MMR and not v and unit ~= "player" and MMR.Request then pcall(MMR.Request, MMR, GetUnitName and GetUnitName(unit, true) or name) end
+        if unit and MMR and not v and unit ~= "player" and MMR.Request then pcall(MMR.Request, MMR, ns.Open(GetUnitName and GetUnitName(unit, true)) or name) end
     end
     if groupOnly then
         local set = R:GroupNames()
