@@ -223,11 +223,20 @@ function D:ClassicVendor(npcID)
 end
 
 -- Per-unit values: AH (after cut, nil if unknown/soulbound), vendor
+-- Green (uncommon) weapons and armor count at vendor price in "AH value" (setting
+-- greensAtVendor, on): their AH prices swing a lot and most end up vendored anyway.
+-- Green trade goods (enchanting essences, Righteous Orb...) keep their AH price.
+function D:GreenAtVendor(it)
+    return ns.settings and ns.settings.greensAtVendor ~= false and it and it.quality == 2 and (it.class == 2 or it.class == 4)
+end
+
 function D:Values(itemID)
     local it = D:Item(itemID)
     local vendor = it.sell or 0
     local ah
-    if it.bind ~= 1 and it.bind ~= 4 then
+    if D:GreenAtVendor(it) then
+        ah = vendor
+    elseif it.bind ~= 1 and it.bind ~= 4 then
         local price = ns:AHPrice(itemID)
         if price then ah = math.floor(price * (1 - (ns.settings.ahCut or 0.05))) end
     end
