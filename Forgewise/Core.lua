@@ -1,7 +1,7 @@
 -- Forgewise: core (namespace, events, saved variables, helpers)
 local ADDON, ns = ...
 ns.name = ADDON
-ns.version = "1.0.87"
+ns.version = "1.0.88"
 ns.PATH = "Interface\\AddOns\\" .. ADDON .. "\\"   -- works whatever the folder is called
 ns.ICON = ns.PATH .. "Media\\Icon"   -- 64x64, round, for small spots (minimap, addon list)
 ns.LOGO = ns.PATH .. "Media\\Logo"   -- 256x256 ringed logo
@@ -216,6 +216,7 @@ ns.defaults = {
     dropToast = true,         -- popup with the item when an epic/rare BoE drops
     dropSections = true,      -- drop window: rare drops on top, world drops at the bottom
     lifetimeLoot = true,      -- record everything you loot (Lifetime tab)
+    travelRoutes = true,      -- Ctrl + right-click the world map: fastest route there
     greensAtVendor = true,    -- green weapons/armor count at vendor price in AH value
     bisGlow = true,           -- BiS drops glow on the loot window / roll frames (needs AtlasLoot BiS ToolTip)
     bisGlowOffspec = true,    -- off-spec BiS drops glow too (pink / teal / silver)
@@ -516,6 +517,9 @@ SlashCmdList.WOWFORDUMMIES = function(msg)
     elseif cmd == "dropcheck" then
         if ns.DropsUI and ns.DropsUI.Diagnose then ns.DropsUI:Diagnose() end
         return
+    elseif cmd == "route" then
+        if ns.Travel then ns.Travel:Clear(); ns:Print("Route cleared. Ctrl + right-click the world map for a new one.") end
+        return
     elseif cmd == "rolls" then
         if ns.RollWatch then
             ns.RollWatch:Toggle()
@@ -795,6 +799,7 @@ SlashCmdList.WOWFORDUMMIES = function(msg)
         ns:Print("/fw tracker — show or hide the small session loot window (gold, AH and vendor value)")
         ns:Print("/fw perf — how much of each frame every addon takes")
         ns:Print("/fw rolls — show or hide the small loot rolls window (what's being rolled for, who needed)")
+        ns:Print("Ctrl + right-click the world map — fastest route there (/fw route clears it)")
         ns:Print("/fw peers — other addon users and their versions · /fw peers check — ask your guild/group")
         ns:Print("/fw find <word> — search settings · /fw theme <look> — ember, moonwell, parchment, blizzard")
         ns:Print("/fw setup — run the setup again · /fw specs — pick the specs upgrades are scored for")

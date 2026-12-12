@@ -793,7 +793,8 @@ local PAGES = {
         { key = "mmrTooltip", label = "Show MMR on player tooltips", desc = "Hover a player to see their Luck MMR. Players without the addon show an estimate from rolls you've seen, marked (est.).", parent = "rolls" },
         { key = "mmrShare", label = "Share my rating", desc = "Sends your rating to other addon users in your group and guild over the hidden addon channel. Nothing appears in chat.", parent = "rolls" },
     } },
-    { key = "map", title = "World map", intro = "Help finding flight paths.", options = {
+    { key = "map", title = "World map", intro = "Help finding flight paths and getting places.", options = {
+        { key = "travelRoutes", label = "Route finder (Ctrl + right-click)", desc = "Ctrl + right-click a spot on the world map for the fastest way there: running, flight paths you know, your hearthstone when it's off cooldown, boats, zeppelins, the tram and class teleports. Drawn on the map with a step list." },
         { key = "flightPins", label = "Unlearned flight paths", desc = "Pins on the world map for every flight master of your faction you haven't discovered yet. Pins disappear as you learn them." },
         { key = "flightNeutral", label = "Include neutral flight masters", desc = "Also pins neutral flight masters (goblin towns and similar) that both factions can use.", parent = "flightPins" },
     } },
