@@ -66,7 +66,16 @@ res = L.execute(r"""return function(ns)
   local hl = tostring(F.rows[1].line.text)
   check("history need + pass (" .. hl .. ")", hl:find("Need: Ella Brightwood 55") and hl:find("Pass 1") and not hl:find("Greed"))
   -- tooltip lists everyone
-  check("tooltip", pcall(function() F.rows[1]:GetScript("OnEnter")(F.rows[1]) end))
+  -- 1.0.84: no tooltip on hover, right-click shows it
+  check("no hover tooltip", F.rows[1]:GetScript("OnEnter") == nil)
+  local shownTip = 0
+  local oldShow = GameTooltip.Show
+  GameTooltip.Show = function() shownTip = shownTip + 1 end
+  F.rows[1]:GetScript("OnMouseUp")(F.rows[1], "LeftButton")
+  check("left-click: no tooltip", shownTip == 0)
+  F.rows[1]:GetScript("OnMouseUp")(F.rows[1], "RightButton")
+  GameTooltip.Show = oldShow
+  check("right-click: tooltip", shownTip == 1)
   -- shows at most 5, finished ones drop off after 5 minutes
   for i = 1, 6 do
     GetLootRollItemLink = function() return "|cffffffff|Hitem:" .. (2000 + i) .. "::|h[Thing " .. i .. "]|h|r" end

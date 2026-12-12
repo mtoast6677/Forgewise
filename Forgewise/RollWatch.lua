@@ -244,6 +244,11 @@ function RW:Status(d)
     return "rolling"
 end
 
+local function savePos()
+    local p, _, _, x, y = F:GetPoint()
+    ns.db.rollWindowPos = { p, x, y }
+end
+
 local function makeRow(i)
     local Th = ns.Theme
     local r = CreateFrame("Frame", nil, F)
@@ -257,7 +262,10 @@ local function makeRow(i)
     r.line = Th:Text(r, 9, "dim"); r.line:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 5, 0); r.line:SetPoint("RIGHT", 0, 0)
     r.line:SetWordWrap(false); r.line:SetJustifyH("LEFT")
     r:EnableMouse(true)
-    r:SetScript("OnEnter", function(self)
+    -- tooltip only on right-click (hovering shows nothing, so it isn't distracting)
+    r:SetScript("OnMouseUp", function(self, btn)
+        if btn ~= "RightButton" then return end
+        if GameTooltip:IsOwned(self) and GameTooltip:IsShown() then GameTooltip:Hide(); return end
         if self.d and self.d.link then
             GameTooltip:SetOwner(self, "ANCHOR_LEFT"); GameTooltip:SetHyperlink(self.d.link)
             local names = {}
@@ -269,13 +277,12 @@ local function makeRow(i)
             GameTooltip:Show()
         end
     end)
-    r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    r:SetScript("OnLeave", function(self) if GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
+    -- left-drag on a row still moves the window
+    r:RegisterForDrag("LeftButton")
+    r:SetScript("OnDragStart", function() F:StartMoving() end)
+    r:SetScript("OnDragStop", function() F:StopMovingOrSizing(); savePos() end)
     return r
-end
-
-local function savePos()
-    local p, _, _, x, y = F:GetPoint()
-    ns.db.rollWindowPos = { p, x, y }
 end
 
 local function build()
