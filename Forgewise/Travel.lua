@@ -394,13 +394,44 @@ function T:ShowPanel()
 end
 
 function T:Clear()
+    local api = T.polestar and T:PolestarAPI()
+    if api and api.Cancel then pcall(api.Cancel, "Forgewise") end
+    T.polestar = nil
     T.current = nil
     pcall(T.Draw, T)
     if panel then panel:Hide() end
 end
 
+-- Polestar's arrow (real walking paths, its own flight/hearth planner) when installed
+function T:PolestarAPI()
+    if ns.settings.travelPolestar == false then return nil end
+    local P = rawget(_G, "Polestar")
+    local api = type(P) == "table" and type(P.Nav) == "table" and P.Nav.API
+    if type(api) == "table" and type(api.Navigate) == "function" then return api end
+    return nil
+end
+
+local function placeName(mapID, x, y)
+    local info = C_Map.GetMapInfo and C_Map.GetMapInfo(mapID)
+    return ("%s %.1f, %.1f"):format(info and info.name or "Map", x * 100, y * 100)
+end
+
 -- Pick a destination on the shown map (normalized x, y)
 function T:RouteTo(mapID, x, y)
+    local api = T:PolestarAPI()
+    if api then
+        local title = placeName(mapID, x, y)
+        local ok, done = pcall(api.Navigate, "Forgewise", mapID, x, y, title)
+        if ok and done then
+            T.current = nil
+            pcall(T.Draw, T)
+            if panel then panel:Hide() end
+            T.polestar = true
+            local secs = api.Estimate and select(2, pcall(api.Estimate, nil, nil, nil, mapID, x, y))
+            ns:Print(("Polestar's arrow is taking you to %s%s."):format(title, type(secs) == "number" and (", about " .. mins(secs)) or ""))
+            return
+        end
+    end
     local dest = world(mapID, x, y)
     local start = T:PlayerPos()
     if not start then ns:Print("Can't find your position here (inside an instance?)."); return end

@@ -795,6 +795,7 @@ local PAGES = {
     } },
     { key = "map", title = "World map", intro = "Help finding flight paths and getting places.", options = {
         { key = "travelRoutes", label = "Route finder (Ctrl + right-click)", desc = "Ctrl + right-click a spot on the world map for the fastest way there: running, flight paths you know, your hearthstone when it's off cooldown, boats, zeppelins, the tram and class teleports. Drawn on the map with a step list." },
+        { key = "travelPolestar", label = "Use Polestar's arrow when installed", desc = "With Polestar installed, the route goes to Polestar's arrow, which follows real walking paths and plans flights and your hearthstone itself.", parent = "travelRoutes" },
         { key = "flightPins", label = "Unlearned flight paths", desc = "Pins on the world map for every flight master of your faction you haven't discovered yet. Pins disappear as you learn them." },
         { key = "flightNeutral", label = "Include neutral flight masters", desc = "Also pins neutral flight masters (goblin towns and similar) that both factions can use.", parent = "flightPins" },
     } },

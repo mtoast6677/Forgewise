@@ -34,13 +34,53 @@ function ns:AHPrice(itemID)
     return price, age, src
 end
 
+-- One overpriced listing can make Auctionator's latest price wild (3 Sleek Bat Pelts
+-- up at 11g each when they sell for 15-55s). When the latest price is far above the
+-- usual daily price of the past two weeks, use the usual price instead.
+ns.OUTLIER_X = 3        -- latest > 3x the usual price ...
+ns.OUTLIER_THIN = 10    -- ... with 10 or fewer up for sale, or
+ns.OUTLIER_WILD = 6     -- ... more than 6x the usual price whatever the supply
+local function median(t)
+    table.sort(t)
+    local n = #t
+    if n == 0 then return nil end
+    if n % 2 == 1 then return t[(n + 1) / 2] end
+    return (t[n / 2] + t[n / 2 + 1]) / 2
+end
+function ns:UsualAHPrice(itemID)
+    local db = Auctionator and Auctionator.Database
+    if not (db and db.GetPriceHistory) then return nil end
+    local ok, hist = pcall(db.GetPriceHistory, db, tostring(itemID))
+    if not ok or type(hist) ~= "table" or #hist < 4 then return nil end
+    local newest = hist[1].rawDay
+    local prices = {}
+    for i = 2, #hist do          -- newest first; skip the latest day itself
+        local h = hist[i]
+        if newest and h.rawDay and newest - h.rawDay > 14 then break end
+        local p = h.maxSeen or h.minSeen
+        if type(p) == "number" and p > 0 then prices[#prices + 1] = p end
+    end
+    if #prices < 3 then return nil end
+    return median(prices), hist[1].available
+end
+function ns:SaneAHPrice(itemID, price)
+    if not price or ns.settings.ahOutlierGuard == false then return price, false end
+    local usual, available = ns:UsualAHPrice(itemID)
+    if not usual or usual <= 0 then return price, false end
+    local thin = type(available) ~= "number" or available <= ns.OUTLIER_THIN
+    if (price > usual * ns.OUTLIER_X and thin) or price > usual * ns.OUTLIER_WILD then
+        return math.floor(usual), true
+    end
+    return price, false
+end
+
 function ns:AHPriceUncached(itemID)
     if not itemID then return nil end
     local a = api()
     local price, age
     if a then
         local ok, p = pcall(a.GetAuctionPriceByItemID, CALLER, itemID)
-        if ok and p and p > 0 then price = p end
+        if ok and p and p > 0 then price = ns:SaneAHPrice(itemID, p) end
         if price and a.GetAuctionAgeByItemID then
             local ok2, d = pcall(a.GetAuctionAgeByItemID, CALLER, itemID)
             if ok2 then age = d end
