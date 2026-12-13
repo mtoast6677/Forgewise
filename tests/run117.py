@@ -59,7 +59,7 @@ res = L.execute(r"""return function(ns)
   local src = io.open(ns.TEST_ROOT and (ns.TEST_ROOT .. "/RollsUI.lua") or "/home/claude/WoWForDummies/RollsUI.lua"):read("*a")
   local n = 0
   for _ in src:gmatch("Th:PlacePopup%(") do n = n + 1 end
-  check("options, view and announce menus all placed on screen (" .. n .. ")", n == 3)
+  check("options, view, announce and ... menus all placed on screen (" .. n .. ")", n == 4)
   return table.concat(out, "\n")
 end""")(ns)
 print(res)

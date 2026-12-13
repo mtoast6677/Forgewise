@@ -531,10 +531,67 @@ opts:SetScript("OnHide", function(self) self:UnregisterEvent("GLOBAL_MOUSE_DOWN"
 opts:SetScript("OnEvent", function(self)
     if not self:IsMouseOver() and not optsBtn:IsMouseOver() then self:Hide() end
 end)
-optsBtn:SetScript("OnClick", function()
-    if opts:IsShown() then opts:Hide() else opts:Show(); Th:PlacePopup(opts, optsBtn, "right") end
-end)
+local function openOpts(anchor)
+    if opts:IsShown() then opts:Hide() else opts:Show(); Th:PlacePopup(opts, anchor, "right") end
+end
+optsBtn:SetScript("OnClick", function() openOpts(optsBtn) end)
 M:HookScript("OnHide", function() opts:Hide() end)
+
+-- Narrow meter: "options / announce / reset" fold into one "..." button so nothing overlaps
+local kebab = textButton(M, "...", 24)
+kebab:SetPoint("RIGHT", close, "LEFT", -2, 0)
+kebab:Hide()
+M.kebab = kebab
+local cmenu = CreateFrame("Frame", nil, M, "BackdropTemplate")
+M.cmenu = cmenu
+cmenu:SetSize(110, 3 * 22 + 6)
+cmenu:SetFrameStrata("DIALOG")
+Th:Paint(cmenu, "popup")
+cmenu:EnableMouse(true)
+cmenu:Hide()
+cmenu.items = {}
+for i, it in ipairs({
+    { "Options", function() openOpts(kebab) end },
+    { "Announce", function() openAnnounce(kebab) end },
+    { "Reset session", function() M:AskReset() end },
+}) do
+    local b = textButton(cmenu, it[1], 104)
+    b:SetHeight(22)
+    b.t:ClearAllPoints(); b.t:SetPoint("LEFT", 8, 0); b.t:SetJustifyH("LEFT")
+    b:SetPoint("TOPLEFT", 3, -3 - (i - 1) * 22)
+    b:SetScript("OnClick", function() cmenu:Hide(); it[2]() end)
+    cmenu.items[i] = b
+end
+cmenu:SetScript("OnShow", function(self) self:RegisterEvent("GLOBAL_MOUSE_DOWN") end)
+cmenu:SetScript("OnHide", function(self) self:UnregisterEvent("GLOBAL_MOUSE_DOWN") end)
+cmenu:SetScript("OnEvent", function(self)
+    if not self:IsMouseOver() and not kebab:IsMouseOver() then self:Hide() end
+end)
+kebab:SetScript("OnClick", function()
+    if cmenu:IsShown() then cmenu:Hide() else cmenu:Show(); Th:PlacePopup(cmenu, kebab, "right") end
+end)
+kebab:HookScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Options, announce, reset")
+    GameTooltip:Show()
+end)
+kebab:HookScript("OnLeave", function() GameTooltip:Hide() end)
+M:HookScript("OnHide", function() cmenu:Hide() end)
+
+-- How narrow the meter is: header links fold below HEADER_FULL, footer shortens below FOOT_FULL
+M.HEADER_FULL, M.FOOT_FULL = 330, 300
+function M:IsNarrow() return (self:GetWidth() or 999) < M.FOOT_FULL end
+function M:ApplyHeader(simp)
+    local w = self:GetWidth() or 999
+    local fold = not simp and w < M.HEADER_FULL
+    self.compactHeader = fold
+    for _, b in ipairs({ optsBtn, report, resetBtn }) do if not simp and not fold then b:Show() else b:Hide() end end
+    if fold then kebab:Show() else kebab:Hide() end
+    if not fold then cmenu:Hide() end
+    -- the title chip gives up width before anything overlaps it
+    local room = fold and (w - 5 - 24 - 18 - 10) or (w - 5 - 48 - 58 - 38 - 18 - 14)
+    title:SetWidth(math.max(70, math.min(136, room)))
+end
 
 -- scope tabs
 local scopeBar = CreateFrame("Frame", nil, M)
@@ -896,6 +953,16 @@ local function metricValue(metric, r, maxN, groupAvg, maxV)
     end
 end
 
+-- "group · everyone" toggle; narrow meters show just the current choice
+function M:SetFilterText(group, groupOnly)
+    local AC = ns.Theme.AC()
+    local narrow = self:IsNarrow()
+    self.filterBtn:SetWidth(narrow and 58 or 110)
+    if not group then self.filterBtn.t:SetText(narrow and "|cff777777solo|r" or "|cff777777solo: everyone|r")
+    elseif narrow then self.filterBtn.t:SetText(AC .. (groupOnly and "group" or "everyone") .. "|r")
+    else self.filterBtn.t:SetText(groupOnly and (AC .. "group|r · everyone") or ("group · " .. AC .. "everyone|r")) end
+end
+
 -- Show/hide the detailed meter's controls
 function M:ApplyMode()
     local simp = simple()
@@ -903,6 +970,7 @@ function M:ApplyMode()
     for _, w in ipairs(detailed) do if simp then w:Hide() else w:Show() end end
     if simp then clearBtn:Hide(); sugg:Hide(); menu:Hide(); self.opts:Hide() end
     if simp then moreBtn:Show(); simpleAnnounce:Show() else moreBtn:Hide(); simpleAnnounce:Hide() end
+    self:ApplyHeader(simp)
     local tabsOn = ns.settings.luckLootValue ~= false
     local loot = lootView()
     for _, b in ipairs(viewTabs) do b:SetShown(tabsOn); b:SetActive(tabsOn and ((b.view == "loot") == loot)) end
@@ -984,7 +1052,7 @@ function M:RenderRows(scope, metric, onlyNames, simp)
     local group = R:GroupNames()
     local groupOnly = ns.settings.luckGroupOnly ~= false
     local rows = R:Rows(scope, metric, onlyNames)
-    self.filterBtn.t:SetText(group and (groupOnly and (ns.Theme.AC() .. "group|r · everyone") or ("group · " .. ns.Theme.AC() .. "everyone|r")) or "|cff777777solo: everyone|r")
+    self:SetFilterText(group, groupOnly)
     local maxN, maxV = 1, 1
     for _, r in ipairs(rows) do if r.n > maxN then maxN = r.n end; if (r.lootValue or 0) > maxV then maxV = r.lootValue end end
     -- group average overall luck (rated players shown)
@@ -1121,7 +1189,9 @@ function M:RenderRows(scope, metric, onlyNames, simp)
     local lootTotal = 0
     for _, r in ipairs(rows) do lootTotal = lootTotal + (r.lootValue or 0) end
     if VALUE[metric] then
-        foot = lootTotal > 0 and ("Group total " .. ns:Money(lootTotal, true) .. (metric == "vendor" and " at vendor" or " at AH")) or ""
+        if lootTotal <= 0 then foot = ""
+        elseif self:IsNarrow() then foot = "Total " .. shortMoney(lootTotal)
+        else foot = "Group total " .. ns:Money(lootTotal, true) .. (metric == "vendor" and " at vendor" or " at AH") end
     end
     footer:SetText(foot)
     local listH = (#rows == 0) and 44 or shown * (ROW_H + 2)
@@ -1141,7 +1211,7 @@ function M:RenderItem(sel)
     where:SetText(scope == "dungeon" and (R:SessionLabel()) or (scope == "character" and (UnitName("player") or "") or "account"))
     local group = R:GroupNames()
     local groupOnly = ns.settings.luckGroupOnly ~= false
-    self.filterBtn.t:SetText(group and (groupOnly and (ns.Theme.AC() .. "group|r · everyone") or ("group · " .. ns.Theme.AC() .. "everyone|r")) or "|cff777777solo: everyone|r")
+    self:SetFilterText(group, groupOnly)
     local rows, sum = R:ItemRows(sel, scope, (groupOnly and group) or nil)
     local w = self:GetWidth() - 8
     local me = UnitName("player")
