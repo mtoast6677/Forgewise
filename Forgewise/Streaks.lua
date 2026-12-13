@@ -5,8 +5,8 @@
 -- loss = 1 - 1/k). Crossing 10% / 2% / 0.4% raises the tier.
 --   e.g. 2 wins in a row vs 3 others   = 6%   -> "Lucky streak"
 --        4 straight 1-v-1 losses        = 6%   -> "Unlucky streak"
--- Roll streaks: 3+ rolls in a row of 76+ (hot) or 25 and under (cold); each
--- extra roll raises the tier.
+-- Roll streaks: 3+ rolls in a row of 76+ (hot); each extra roll raises the tier.
+-- Unlucky streaks come only from items actually lost, never from low numbers alone.
 --
 -- Options (meter "options" menu or /luck ...): popups on/off, sound on/off,
 -- you only vs your whole group.
@@ -67,7 +67,8 @@ end
 function R:OnRollEvent(name, u)
     if not ns.settings.streakPopups then return end
     runs[name] = runs[name] or {}
-    local kind = (u >= 0.75 and "lucky") or (u <= 0.25 and "unlucky") or nil
+    -- low numbers alone don't make an unlucky streak: only lost items do (OnContestEvent)
+    local kind = (u >= 0.75 and "lucky") or nil
     local run = runs[name].roll
     if not kind then runs[name].roll = nil; return end
     if run and run.kind == kind then
