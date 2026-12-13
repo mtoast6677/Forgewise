@@ -1,7 +1,7 @@
 -- Forgewise: core (namespace, events, saved variables, helpers)
 local ADDON, ns = ...
 ns.name = ADDON
-ns.version = "1.0.89"
+ns.version = "1.0.90"
 ns.PATH = "Interface\\AddOns\\" .. ADDON .. "\\"   -- works whatever the folder is called
 ns.ICON = ns.PATH .. "Media\\Icon"   -- 64x64, round, for small spots (minimap, addon list)
 ns.LOGO = ns.PATH .. "Media\\Logo"   -- 256x256 ringed logo
@@ -73,6 +73,9 @@ end)
 local pending = {}
 -- A value the game hides from addons (names/GUIDs in instances) becomes nil: comparing,
 -- indexing or concatenating a hidden value is an error.
+-- For companion addons (plugins that extend Forgewise)
+ForgewiseAPI = ns
+
 function ns.Open(v)
     if v ~= nil and issecretvalue and issecretvalue(v) then return nil end
     return v

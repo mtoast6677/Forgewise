@@ -570,6 +570,36 @@ function G:Score(link, role, slot)
     return 0, {}
 end
 
+-- Score an item for any class and spec (another character's view of it). Caps are
+-- assumed not reached. cls = class token ("PRIEST"), specName = a G.SPECS name.
+function G:ScoreAs(link, cls, specName, slot)
+    local stats = link and G:ItemStats(link)
+    local specs = G.SPECS[cls]
+    if not stats or not specs then return 0 end
+    local spec = specs[1]
+    for _, sp in ipairs(specs) do if sp.name == specName then spec = sp end end
+    local ctx = { class = cls, specName = spec.name, meleeHitCapped = false, spellHitCapped = false, defCapped = false }
+    local equipLoc = select(4, C_Item.GetItemInfoInstant(link))
+    if spec.role == "HEAL" then return (weigh(stats, HEAL[cls], ctx, equipLoc, slot)) end
+    if spec.role == "TANK" then
+        local t = TANK[cls]
+        if not t then return 0 end
+        local surv = weigh(stats, t.surv, ctx, equipLoc, slot)
+        local thr = weigh(stats, t.threat, ctx, equipLoc, slot, TANK_SCHOOLS[cls])
+        return surv + (ns.settings.tankBlend or 0.35) * thr
+    end
+    local list = DPS[cls] or {}
+    local p = list[1]
+    for _, x in ipairs(list) do
+        if (spec.variant and (x.name == spec.variant or x.match == spec.variant)) or (x.match and spec.name:find(x.match, 1, true)) then p = x end
+    end
+    local schools
+    for _, e in ipairs(SCHOOLS[cls] or {}) do
+        if e.match == false or (e.match and spec.name:find(e.match, 1, true)) then schools = e.s; break end
+    end
+    return (weigh(stats, p and p.w or MELEE_STR, ctx, equipLoc, slot, schools))
+end
+
 ---------------------------------------------------------------------------
 -- Compare against what's equipped
 ---------------------------------------------------------------------------
