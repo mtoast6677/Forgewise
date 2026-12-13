@@ -72,6 +72,8 @@ res = L.execute(r"""return function(ns)
   FIRE("OWNED_AUCTIONS_UPDATED")
   check("new listing", A:Summary().active == 1)
   FIRE("AUCTION_CANCELED", 21)
+  OWNED = {}
+  FIRE("OWNED_AUCTIONS_UPDATED")   -- the re-query after the cancel: gone
   check("cancelled", A:Summary().active == 0)
   -- a listing that runs out with no message
   OWNED = { { auctionID = 31, itemKey = { itemID = 2592 }, itemLink = "|cffffffff|Hitem:2592::|h[Wool Cloth]|h|r", status = 0, quantity = 1, timeLeftSeconds = 1800, buyoutAmount = 300 } }

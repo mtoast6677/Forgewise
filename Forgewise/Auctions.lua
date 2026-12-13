@@ -73,12 +73,14 @@ local function trim()
     end
 end
 
+local REVIVE = { active = true, ended = true, canceled = true, expired = true }
 local function markSold(e, now, deliverIn)
-    if e.status ~= "active" and e.status ~= "ended" then
+    if not REVIVE[e.status] then
         if deliverIn and e.status == "sold" then e.deliverAt = now + deliverIn end
         return
     end
     e.status = "sold"
+    e.ended, e.cancelAt = nil, nil
     e.soldAt = e.soldAt or now
     e.price = e.price or (e.buyout and e.buyout > 0 and e.buyout) or e.bid or 0
     e.deliverAt = deliverIn and (now + deliverIn) or (e.soldAt + A.MAIL_DELAY)
@@ -124,12 +126,15 @@ function A:Sync()
             e.buyout = money(info.buyoutAmount)
             e.bid = money(info.bidAmount)
             local left = info.timeLeftSeconds or (info.timeLeft and BANDS[info.timeLeft])
+            -- the auction house's own list decides: it beats any event we saw before
             if info.status == 1 then
-                if e.status ~= "sold" and e.status ~= "mail" and e.status ~= "collected" then A:Log("sync sold", e.id, e.name) end
+                if REVIVE[e.status] then A:Log("sync sold", e.id, (e.name or "?") .. (e.status ~= "active" and (" (was " .. e.status .. ")") or "")) end
                 markSold(e, now, info.timeLeftSeconds)
                 if e.status == "sold" and (e.price or 0) == 0 then e.price = e.buyout > 0 and e.buyout or e.bid end
-            elseif e.status == "active" or e.status == "ended" then
+            elseif REVIVE[e.status] then
+                if e.status ~= "active" then A:Log("sync listed", e.id, (e.name or "?") .. " (was " .. e.status .. ")") end
                 e.status = "active"
+                e.ended = nil
                 if left then e.expires = now + left end
             end
         end
@@ -138,7 +143,8 @@ function A:Sync()
     -- some other way (cancelled, or a sale whose message we missed)
     for _, e in ipairs(A:List()) do
         if e.status == "active" and e.id and not seen[e.id] then
-            if e.expires and now >= e.expires - 60 then e.status = "expired" else e.status = "ended" end
+            if e.cancelAt then e.status = "canceled"
+            elseif e.expires and now >= e.expires - 60 then e.status = "expired" else e.status = "ended" end
             e.ended = now
             A:Log("sync gone", e.id, (e.name or "?") .. " -> " .. e.status)
         end
@@ -337,7 +343,11 @@ ns:On("AUCTION_HOUSE_AUCTION_CREATED", function(id) A:Log("AUCTION_CREATED", id)
 ns:On("AUCTION_CANCELED", function(id)
     local e = id and byID(id)
     A:Log("AUCTION_CANCELED", id, e and e.name)
-    if e and e.status == "active" then e.status = "canceled"; e.ended = time(); A:Changed() end
+    -- WoW Forever also sends this when an auction sells: don't trust it alone. Note it and
+    -- let the auction house's list decide (still listed: active; listed as sold: sold;
+    -- gone: cancelled)
+    if e and e.status == "active" then e.cancelAt = time() end
+    soon(function() A:Query() end)
 end)
 ns:On("AUCTION_HOUSE_AUCTIONS_EXPIRED", function(id)
     local e = id and byID(id)

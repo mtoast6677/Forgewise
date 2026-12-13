@@ -21,7 +21,7 @@ res = L.execute(r"""return function(ns)
   FIRE("OWNED_AUCTIONS_UPDATED")
   -- the game says cancelled first, then the sale message arrives
   FIRE("AUCTION_CANCELED", 41)
-  check("marked cancelled", A:List()[1].status == "canceled")
+  check("cancel noted, not trusted alone", A:List()[1].status == "active" and A:List()[1].cancelAt)
   NOW = NOW + 5
   FIRE("CHAT_MSG_SYSTEM", "A buyer has been found for your auction of Major Mana Potion.")
   local e = A:List()[1]
@@ -42,6 +42,8 @@ res = L.execute(r"""return function(ns)
   OWNED = { { auctionID = 43, itemKey = { itemID = 2589 }, itemLink = "|cffffffff|Hitem:2589::|h[Linen Cloth]|h|r", status = 0, quantity = 1, timeLeftSeconds = 7200, buyoutAmount = 100 } }
   FIRE("OWNED_AUCTIONS_UPDATED")
   FIRE("AUCTION_CANCELED", 43)
+  OWNED = {}
+  FIRE("OWNED_AUCTIONS_UPDATED")
   NOW = NOW + 3 * 86400
   FIRE("CHAT_MSG_SYSTEM", "A buyer has been found for your auction of Linen Cloth.")
   local old
