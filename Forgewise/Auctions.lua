@@ -232,34 +232,86 @@ function A:OnSystem(msg)
 end
 
 ---------------------------------------------------------------------------
--- Mailbox: sold mail you've opened and emptied counts as collected
+-- Mailbox: sale gold you've taken counts as collected
 ---------------------------------------------------------------------------
-function A:OnMailClosed()
-    if not enabled() or not GetInboxNumItems then return end
-    A:Tick()
-    -- sale invoices still in the inbox, by item name
-    local waiting = {}
-    local n = GetInboxNumItems() or 0
+-- 1.0.95: WoW Forever's client doesn't always send MAIL_CLOSED, so sales got stuck "in your
+-- mailbox". Now: when the mailbox opens (MAIL_SHOW or the interaction-manager event), wait for
+-- the inbox, then anything marked "in your mailbox" without a sale invoice there was collected.
+-- While it's open, each sale invoice that disappears marks one sale of that item collected.
+A.mailOpen, A.mailSnap = false, nil
+
+-- sale invoices in the inbox, by item name
+function A:InboxInvoices()
+    local out, n = {}, (GetInboxNumItems and GetInboxNumItems()) or 0
     for i = 1, n do
         local ok, kind, itemName = pcall(GetInboxInvoiceInfo, i)
-        if ok and kind == "seller" and itemName then waiting[itemName] = (waiting[itemName] or 0) + 1 end
+        if ok and kind == "seller" and itemName then out[itemName] = (out[itemName] or 0) + 1 end
     end
-    -- arrived sales beyond what's still waiting were collected (oldest first)
-    local arrived = {}
-    for _, e in ipairs(A:List()) do if e.status == "mail" then arrived[#arrived + 1] = e end end
-    table.sort(arrived, function(x, y) return (x.soldAt or 0) < (y.soldAt or 0) end)
-    local keep = {}
-    for _, e in ipairs(arrived) do
-        local k = e.name or "?"
-        keep[k] = (keep[k] or 0) + 1
+    return out
+end
+
+-- mark up to `count` sales of `name` collected: arrived ones first, then ones still "on the way"
+local function collect(name, count, alsoSold)
+    local pool = {}
+    for _, e in ipairs(A:List()) do
+        if e.name == name and (e.status == "mail" or (alsoSold and e.status == "sold")) then pool[#pool + 1] = e end
     end
-    for _, e in ipairs(arrived) do
-        local k = e.name or "?"
-        if (keep[k] or 0) > (waiting[k] or 0) then e.status = "collected"; e.ended = time(); keep[k] = keep[k] - 1 end
+    table.sort(pool, function(x, y)
+        if (x.status == "mail") ~= (y.status == "mail") then return x.status == "mail" end
+        return (x.soldAt or 0) < (y.soldAt or 0)
+    end)
+    local done = 0
+    for _, e in ipairs(pool) do
+        if done >= count then break end
+        e.status = "collected"; e.ended = time(); done = done + 1
     end
-    trim()
+    return done
+end
+
+-- everything marked "in your mailbox" beyond the invoices actually there was collected
+function A:Reconcile(why)
+    if not enabled() then return end
+    A:Tick()
+    local waiting = A:InboxInvoices()
+    local have = {}
+    for _, e in ipairs(A:List()) do if e.status == "mail" then have[e.name or "?"] = (have[e.name or "?"] or 0) + 1 end end
+    local n = 0
+    for name, c in pairs(have) do
+        local extra = c - (waiting[name] or 0)
+        if extra > 0 then n = n + collect(name, extra, false) end
+    end
+    A.mailSnap = waiting
+    A:Log("mail " .. (why or "check"), "", n > 0 and (n .. " collected") or nil)
+    if n > 0 then trim() end
     A:Changed()
 end
+
+function A:MailOpened()
+    if A.mailOpen then return end
+    A.mailOpen, A.mailSnap = true, nil
+    if CheckInbox then pcall(CheckInbox) end
+    C_Timer.After(2, function() if A.mailOpen then pcall(A.Reconcile, A, "open") end end)
+end
+
+function A:OnInboxUpdate()
+    if not enabled() then return end
+    if not A.mailOpen and MailFrame and MailFrame:IsShown() then A:MailOpened() end
+    if not A.mailOpen or not A.mailSnap then return end
+    local now = A:InboxInvoices()
+    local n = 0
+    for name, c in pairs(A.mailSnap) do
+        local gone = c - (now[name] or 0)
+        if gone > 0 then n = n + collect(name, gone, true) end
+    end
+    A.mailSnap = now
+    if n > 0 then A:Log("mail taken", "", n .. " collected"); trim(); A:Changed() end
+end
+
+function A:MailClosed()
+    pcall(A.Reconcile, A, "close")
+    A.mailOpen, A.mailSnap = false, nil
+end
+A.OnMailClosed = A.MailClosed   -- old name
 
 ---------------------------------------------------------------------------
 -- Summary for the dashboard and the page
@@ -355,7 +407,15 @@ ns:On("AUCTION_HOUSE_AUCTIONS_EXPIRED", function(id)
     if e and e.status == "active" then e.status = "expired"; e.ended = time(); A:Changed() end
 end)
 ns:On("CHAT_MSG_SYSTEM", function(msg) pcall(A.OnSystem, A, msg) end)
-ns:On("MAIL_CLOSED", function() pcall(A.OnMailClosed, A) end)
+ns:On("MAIL_SHOW", function() pcall(A.MailOpened, A) end)
+ns:On("MAIL_CLOSED", function() pcall(A.MailClosed, A) end)
+ns:On("MAIL_INBOX_UPDATE", function() pcall(A.OnInboxUpdate, A) end)
+local function isMail(kind)
+    local T = Enum and Enum.PlayerInteractionType
+    return T and T.MailInfo and kind == T.MailInfo
+end
+ns:On("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", function(kind) if isMail(kind) then pcall(A.MailOpened, A) end end)
+ns:On("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", function(kind) if isMail(kind) then pcall(A.MailClosed, A) end end)
 ns:WhenReady(function()
     if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(30, function() pcall(A.Tick, A) end) end
 end)
