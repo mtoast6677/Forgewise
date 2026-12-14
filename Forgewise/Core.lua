@@ -1,7 +1,7 @@
 -- Forgewise: core (namespace, events, saved variables, helpers)
 local ADDON, ns = ...
 ns.name = ADDON
-ns.version = "1.0.95"
+ns.version = "1.0.96"
 ns.PATH = "Interface\\AddOns\\" .. ADDON .. "\\"   -- works whatever the folder is called
 ns.ICON = ns.PATH .. "Media\\Icon"   -- 64x64, round, for small spots (minimap, addon list)
 ns.LOGO = ns.PATH .. "Media\\Logo"   -- 256x256 ringed logo
@@ -390,7 +390,7 @@ ns:On("ADDON_LOADED", function(name)
         end
         db.settings.soundDefaultsV2 = true
     end
-    -- 1.0.95: Heroic Brass becomes the tier 1 sound (once; picking another afterwards sticks)
+    -- 1.0.96: Heroic Brass becomes the tier 1 sound (once; picking another afterwards sticks)
     if not db.settings.tier1HeroicV1 then
         db.settings.jackpotSoundChoice = "sig_heroic"
         db.settings.tier1HeroicV1 = true

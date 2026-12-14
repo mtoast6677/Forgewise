@@ -98,8 +98,13 @@ function LF:Classify(link)
         if rule.action == "ignore" then return nil, "ignored", value end
         return rule.action, "list", value
     end
-    -- upgrades for your specs: soulbound or not, rare (blue) and better
     local q = info.quality or 0
+    -- chase epics: rare drops worth having (special effects count), Tier 1
+    if q >= 4 and G("t1Chase") ~= false then
+        local ok, yes, label = pcall(LF.Chase, LF, link, info)
+        if ok and yes then return "tier1", "chase", value, nil, label end
+    end
+    -- upgrades for your specs: soulbound or not, rare (blue) and better
     if G("dropUpgrades") and q >= 3 and LF:Usable(info) then
         local pct, label = LF:Upgrade(link)
         if pct then
@@ -184,7 +189,7 @@ end
 
 -- The value a rule uses right now (preset first, then your settings, then defaults).
 local DEFAULTS = { dropUpgrades = true, bigUpgradeTier1 = true, bigUpgradePct = 0.20, upgradeMinPct = 0.03,
-    dropBigValue = true, dropBigValueMin = 500000, t1Mounts = true, t1Legendary = true }
+    dropBigValue = true, dropBigValueMin = 500000, t1Mounts = true, t1Legendary = true, t1Chase = true }
 function LF:Get(key)
     local p = LF:PresetValues()
     if p and p[key] ~= nil then return p[key] end
@@ -234,6 +239,83 @@ function LF:Usable(info)
 end
 
 -- Upgrade for one of your specs? Returns pct (math.huge for an empty slot) and a label like "+24% Shadow".
+-- Chase epics (1.0.96): a purple that drops rarely (<= LF.CHASE_P from its best source) and
+-- is worth having for you: an upgrade by stats, better than what you wear on your BiS list,
+-- or an item with a special effect (Use: / Chance on hit / a proc) that stats can't value,
+-- as long as its stats are within LF.EFFECT_SLACK of what you wear. Plays the Tier 1 alert.
+LF.CHASE_P = 0.05
+LF.EFFECT_SLACK = 0.15
+local chanceCache = {}
+-- Best chance any single mob drops it (bundled data), or nil when unknown
+function LF:ChanceOf(itemID)
+    if not itemID then return nil end
+    local c = chanceCache[itemID]
+    if c ~= nil then return c or nil end
+    local D = ns.Drops
+    local ok, rows = pcall(function() return D and D.WhoDrops and D:WhoDrops(itemID, 1) end)
+    local p = ok and rows and rows[1] and rows[1].p or nil
+    chanceCache[itemID] = p or false
+    return p
+end
+function LF.ResetChanceCache() wipe(chanceCache) end
+
+-- Use: / Chance on hit: / Equip: procs ("chance", "when", "your ... have a")
+local effectCache = {}
+function LF:SpecialEffect(link)
+    local id = C_Item.GetItemInfoInstant(link)
+    if id and effectCache[id] ~= nil then return effectCache[id] end
+    local found = false
+    if C_TooltipInfo and C_TooltipInfo.GetHyperlink then
+        local ok, data = pcall(C_TooltipInfo.GetHyperlink, link)
+        for _, line in ipairs(ok and data and data.lines or {}) do
+            local t = line.leftText and line.leftText:lower()
+            if t and (t:find("^use:") or t:find("^chance on hit:")
+                or (t:find("^equip:") and (t:find("chance") or t:find(" when ") or t:find("your .- have a")))) then
+                found = true; break
+            end
+        end
+    end
+    if id then effectCache[id] = found end
+    return found
+end
+
+-- Best upgrade % across your specs, including small downgrades (nil: can't compare)
+function LF:UpgradePct(link)
+    local Gr = ns.Gear
+    if not (Gr and Gr.Compare and Gr.Roles) then return nil end
+    local ok, res = pcall(Gr.Compare, Gr, link)
+    if not ok or type(res) ~= "table" then return nil end
+    local best
+    for _, role in ipairs(Gr:Roles()) do
+        local r = res[role]
+        if type(r) == "table" then
+            local v = r.empty and math.huge or r.pct
+            if v and (not best or v > best) then best = v end
+        end
+    end
+    return best
+end
+
+-- true, why-text when a drop is a chase epic worth a Tier 1 alert
+function LF:Chase(link, info)
+    if (info.quality or 0) < 4 or not LF:Usable(info) then return false end
+    local p = LF:ChanceOf(info.itemID or C_Item.GetItemInfoInstant(link))
+    if not p or p > LF.CHASE_P then return false end
+    local chance = ("%.1f%% drop"):format(p * 100)
+    local bis = ns.Bis and ns.Bis.ForItem and ns.Bis:ForItem(link)
+    if bis and not bis.off then
+        return true, chance .. ", " .. (bis.rank == 1 and "BiS" or ("#" .. bis.rank .. " on your BiS list"))
+    end
+    local pct = LF:UpgradePct(link)
+    if pct and pct > 0 then
+        return true, chance .. ", " .. (pct == math.huge and "fills an empty slot" or ("+%d%%"):format(math.floor(pct * 100 + 0.5)))
+    end
+    if pct and pct >= -LF.EFFECT_SLACK and LF:SpecialEffect(link) then
+        return true, chance .. ", special effect"
+    end
+    return false
+end
+
 function LF:Upgrade(link)
     local G = ns.Gear
     if not (G and G.Compare and G.BestUpgrade) then return nil end
@@ -260,6 +342,7 @@ local RULES = {
       values = { 0, 10000, 30000, 50000, 100000, 200000, 500000, 1000000 } },
     { on = "dropSoundEpic", min = "dropEpicMin", label = "Epic (purple) Bind on Equip", hint = "worth at least",
       values = { 0, 100000, 500000, 1000000, 2000000, 5000000 } },
+    { on = "t1Chase", label = "Chase epics: 5% or rarer drops that help you (upgrade, BiS or special effect)", fixed = "Tier 1", free = true },
     { on = "t1Mounts", label = "Mounts (any bind, e.g. Deathcharger's Reins)", fixed = "Tier 1", free = true },
     { on = "t1Legendary", label = "Legendary (orange) items", fixed = "Tier 1", free = true },
     { on = "jackpotFx", min = "jackpotMin", label = "Tier 1: chased BiS epics, or any BoE epic", hint = "worth",

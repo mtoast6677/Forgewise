@@ -395,10 +395,11 @@ function LS:Jackpot(link, why, value, extra, banner)
     local bits = {}
     if why == "bis" then bits[#bits + 1] = "Pre-raid best in slot" end
     if why == "mount" then bits[#bits + 1] = "Mount!" end
+    if why == "chase" then bits[#bits + 1] = "Chase drop: " .. (extra or "rare epic") end
     if why == "legendary" then bits[#bits + 1] = "Legendary" end
     if why == "list" then bits[#bits + 1] = "On your loot filter" end
     if why == "upgrade" then bits[#bits + 1] = "Big upgrade: " .. (extra or "for your spec") end
-    if value and value > 0 and why ~= "upgrade" then bits[#bits + 1] = "~" .. ns:Money(value, true) .. " at the AH" end
+    if value and value > 0 and why ~= "upgrade" and why ~= "chase" then bits[#bits + 1] = "~" .. ns:Money(value, true) .. " at the AH" end
     if #bits == 0 then bits[1] = "A rare Bind on Equip epic" end
     f.sub:SetText("|cffffe6a0" .. table.concat(bits, "  ·  ") .. "|r")
 
