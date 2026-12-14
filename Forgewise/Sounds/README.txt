@@ -9,7 +9,7 @@ The addon comes with its own drop sounds, made from scratch for it:
   rare_silver.ogg    Silver Clink
   rare_crystal.ogg   Crystal Chime
   rare_coin.ogg      Coin Toss
-  jackpot.ogg        Tier 1 Fanfare (default for tier 1 drops)
+  jackpot.ogg        Tier 1 Fanfare
   drop_beam.ogg      Loot Beam (ARPG style)
   drop_reveal.ogg    Card Reveal (card game style)
   drop_star.ogg      Shooting Star (gacha style)
@@ -20,6 +20,9 @@ The addon comes with its own drop sounds, made from scratch for it:
   fw_bellstrike_rise.ogg  Bell Strike + swell (tier 1): same, with a short rising swell first
   fw_arpeggio.ogg         Rising Arpeggio (epic): three quick notes up a major chord
   fw_chime.ogg            Clean Chime (rare): one short bell note
+  fw_t1_heroic.ogg        Heroic Brass (default for tier 1 drops): shimmer build-up, brass
+                          hit, sparkle tail. Layers made with ElevenLabs sound effects
+                          (paid plan) and mixed for Forgewise.
   streak_lucky.ogg   Lucky streak fanfare
   streak_unlucky.ogg Unlucky streak "dun, dun, DUNNN"
 

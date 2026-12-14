@@ -26,7 +26,7 @@ res = L.execute(r"""return function(ns)
   LS:Select("epic", "sig_arpeggio"); check("epic can use Rising Arpeggio", LS:Selected("epic") == "sig_arpeggio")
   LS:Select("rare", "sig_chime"); check("rare can use Clean Chime", LS:Selected("rare") == "sig_chime")
   -- defaults untouched
-  check("defaults unchanged", ns.defaults.jackpotSoundChoice == "drop_reveal" and ns.defaults.dropSoundEpicChoice == "epic_starfall")
+  check("defaults unchanged", ns.defaults.jackpotSoundChoice == "sig_heroic" and ns.defaults.dropSoundEpicChoice == "epic_starfall")
   -- group order: signature right after tier 1
   local order = {}
   for _, c in ipairs(LS.CHOICES) do if order[#order] ~= c.group then order[#order + 1] = c.group end end

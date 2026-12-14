@@ -66,7 +66,7 @@ res = L.execute(r"""return function(ns)
   played = {}
   local okC, eC = pcall(function() LS:Check({ L(20632) }, "loot") end)
   check("tier 1 drop runs " .. tostring(eC or ""), okC)
-  check("plays the tier 1 sound (Card Reveal)", played[1] and played[1]:find("drop_reveal.ogg") ~= nil)
+  check("plays the tier 1 sound (Heroic Brass)", played[1] and played[1]:find("fw_t1_heroic.ogg") ~= nil)
   local jp = _G.ForgewiseJackpot
   check("big frame shown", jp and jp:IsShown())
   local e1 = stepAll(1.3)
@@ -140,10 +140,10 @@ res = L.execute(r"""return function(ns)
   local realPSF = PlaySoundFile
   PlaySoundFile = function(path) played[#played + 1] = path; if path:find("tier1.ogg") then return false end return true, 1 end
   ns.LootSounds:Select("tier1", "own_tier1"); ns.LootSounds:PlayJackpotSound()
-  check("missing tier1.ogg falls back to Card Reveal", played[#played]:find("drop_reveal.ogg") ~= nil)
+  check("missing tier1.ogg falls back to the default (Heroic Brass)", played[#played]:find("fw_t1_heroic.ogg") ~= nil)
   PlaySoundFile = realPSF
   ns.settings.jackpotSoundChoice = nil
-  check("Card Reveal is the tier 1 default", ns.LootSounds:Selected("tier1") == "drop_reveal")
+  check("Heroic Brass is the tier 1 default", ns.LootSounds:Selected("tier1") == "sig_heroic")
   for _, k in ipairs({ "drop_beam", "drop_reveal", "drop_star", "drop_chip", "drop_coins", "drop_synth" }) do
     check("choice " .. k, ns.LootSounds:Choice(k) and ns.LootSounds:Choice(k).file == k .. ".ogg")
   end

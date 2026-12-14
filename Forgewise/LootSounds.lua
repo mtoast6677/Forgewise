@@ -14,7 +14,7 @@ local BIND_ON_EQUIP = 2
 local TIERS = {
     epic = { quality = 4, default = "epic_starfall", own = "epic.ogg" },
     rare = { quality = 3, default = "epic_radiant", own = "rare.ogg" },
-    tier1 = { default = "drop_reveal", own = "tier1.ogg" },
+    tier1 = { default = "sig_heroic", own = "tier1.ogg" },
 }
 local FIELD = { epic = "dropSoundEpicChoice", rare = "dropSoundRareChoice", tier1 = "jackpotSoundChoice" }
 LS.FIELD = FIELD
@@ -44,6 +44,8 @@ LS.CHOICES = {
     { key = "sig_bellrise",  label = "Bell Strike + swell (tier 1)",  group = "Addon (signature)", file = "fw_bellstrike_rise.ogg" },
     { key = "sig_arpeggio",  label = "Rising Arpeggio (epic)",        group = "Addon (signature)", file = "fw_arpeggio.ogg" },
     { key = "sig_chime",     label = "Clean Chime (rare)",            group = "Addon (signature)", file = "fw_chime.ogg" },
+    -- 1.0.94: shimmer build-up, brass hit, sparkle tail (hit at 0.43s)
+    { key = "sig_heroic",    label = "Heroic Brass (tier 1)",         group = "Addon (signature)", file = "fw_t1_heroic.ogg" },
     { key = "wow_epic",      label = "Epic loot toast", group = "WoW", kit = { "UI_EPICLOOT_TOAST", 31578 } },
     { key = "wow_levelup",   label = "Level up",      group = "WoW", kit = { "LEVELUP", 888 } },
     { key = "wow_ready",     label = "Ready check",   group = "WoW", kit = { "READY_CHECK", 8960 } },
@@ -296,7 +298,7 @@ function LS:IsTier1(link, minValue)
 end
 
 -- When each sound's big hit lands (seconds), so the flash and shockwave land with it.
-LS.HIT = { jackpot = 1.15, drop_reveal = 0.82, drop_star = 0.6, drop_synth = 0.25, epic_radiant = 0.26, epic_gong = 0.18, epic_starfall = 0.32 }
+LS.HIT = { sig_heroic = 0.43, jackpot = 1.15, drop_reveal = 0.82, drop_star = 0.6, drop_synth = 0.25, epic_radiant = 0.26, epic_gong = 0.18, epic_starfall = 0.32 }
 
 -- The tier 1 sound picked in its dropdown (Card Reveal by default, or your own tier1.ogg).
 -- Returns the key that played, for the timing above.

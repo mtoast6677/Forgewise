@@ -943,11 +943,15 @@ P.lootAlertsMini = function(f)
         sparks[k] = { t = sp, vx = math.cos(a) * (70 + (k % 4) * 18), vy = math.sin(a) * (70 + (k % 4) * 18) + 30 }
     end
     local replay = button(f, "Play tier 1 alert", 120); replay:SetPoint("BOTTOMRIGHT", -6, 6)
-    local HIT = (ns.LootSounds and ns.LootSounds.HIT and ns.LootSounds.HIT.drop_reveal) or 0.82
+    -- the example plays the tier 1 sound you picked; the hit lands when that sound's does
+    local HIT = 0.82
     local t, running = 0, false
     local function start(withSound)
         t, running = 0, true
-        if withSound and ns.LootSounds and ns.LootSounds.Preview then ns.LootSounds:Preview("drop_reveal", true) end
+        local LS = ns.LootSounds
+        local key = LS and LS.Selected and LS:Selected("tier1") or "drop_reveal"
+        HIT = (LS and LS.HIT and LS.HIT[key]) or 0.82
+        if withSound and LS and LS.Preview then LS:Preview(key, true) end
     end
     replay:SetScript("OnClick", function() start(true) end)
     f:SetScript("OnShow", function() start(true) end)

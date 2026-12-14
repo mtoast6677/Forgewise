@@ -88,7 +88,7 @@ fresh = run(True, r"""
   local oPrev = ns.LootSounds.Preview
   ns.LootSounds.Preview = function(self, k) played = k; return "addon" end
   EX.canvas:Hide(); EX.canvas:Show(); local os = EX.canvas:GetScript("OnShow"); if os then os(EX.canvas) end
-  check("example plays the default tier 1 sound (" .. tostring(played) .. ")", played == "drop_reveal")
+  check("example plays the default tier 1 sound (" .. tostring(played) .. ")", played == "sig_heroic")
   local upd = EX.canvas:GetScript("OnUpdate")
   local ran = true
   for i = 1, 400 do if not pcall(upd, EX.canvas, 0.02) then ran = false end end
