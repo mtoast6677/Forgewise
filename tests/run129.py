@@ -23,6 +23,7 @@ res = L.execute(r"""return function(ns)
   LF.Usable = function() return true end
   local PCT = -0.08
   LF.UpgradePct = function() return PCT end
+  LF.Upgrade = function() if PCT > 0 then return PCT, ("+%d%% Shadow"):format(math.floor(PCT * 100 + 0.5)) end end
   local TIP = { { leftText = "Headmaster's Charge" }, { leftText = "Use: Gives 20 additional intellect to party members within 30 yards." } }
   C_TooltipInfo = C_TooltipInfo or {}
   C_TooltipInfo.GetHyperlink = function() return { lines = TIP } end

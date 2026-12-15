@@ -189,7 +189,7 @@ end
 
 -- The value a rule uses right now (preset first, then your settings, then defaults).
 local DEFAULTS = { dropUpgrades = true, bigUpgradeTier1 = true, bigUpgradePct = 0.20, upgradeMinPct = 0.03,
-    dropBigValue = true, dropBigValueMin = 500000, t1Mounts = true, t1Legendary = true, t1Chase = true }
+    dropBigValue = true, dropBigValueMin = 500000, t1Mounts = true, t1Legendary = true, t1Chase = true, offspecUpgradeMin = 0.15 }
 function LF:Get(key)
     local p = LF:PresetValues()
     if p and p[key] ~= nil then return p[key] end
@@ -285,8 +285,14 @@ function LF:UpgradePct(link)
     if not (Gr and Gr.Compare and Gr.Roles) then return nil end
     local ok, res = pcall(Gr.Compare, Gr, link)
     if not ok or type(res) ~= "table" then return nil end
-    local best
+    -- the spec you're in when known, else every spec you picked
+    local roles, active = {}, {}
     for _, role in ipairs(Gr:Roles()) do
+        roles[#roles + 1] = role
+        if Gr.IsActive and Gr:IsActive(role) then active[#active + 1] = role end
+    end
+    local best
+    for _, role in ipairs(#active > 0 and active or roles) do
         local r = res[role]
         if type(r) == "table" then
             local v = r.empty and math.huge or r.pct
@@ -306,27 +312,58 @@ function LF:Chase(link, info)
     if bis and not bis.off then
         return true, chance .. ", " .. (bis.rank == 1 and "BiS" or ("#" .. bis.rank .. " on your BiS list"))
     end
+    local up, upLabel = LF:Upgrade(link)
+    if up and up > 0 then return true, chance .. ", " .. upLabel end
     local pct = LF:UpgradePct(link)
-    if pct and pct > 0 then
-        return true, chance .. ", " .. (pct == math.huge and "fills an empty slot" or ("+%d%%"):format(math.floor(pct * 100 + 0.5)))
-    end
     if pct and pct >= -LF.EFFECT_SLACK and LF:SpecialEffect(link) then
         return true, chance .. ", special effect"
     end
     return false
 end
 
+-- Best upgrade for your specs. The spec you're in counts from LF upgradeMinPct (3%); a spec
+-- you're not in (picked in /fw specs) only from offspecUpgradeMin (15%), labelled "Off-spec".
+-- Returns pct, label, offspec
 function LF:Upgrade(link)
     local G = ns.Gear
-    if not (G and G.Compare and G.BestUpgrade) then return nil end
+    if not (G and G.Compare and G.Roles) then return nil end
     local ok, res = pcall(G.Compare, G, link)
-    if not ok or not res then return nil end
-    local best = G:BestUpgrade(res)
+    if not ok or type(res) ~= "table" then return nil end
+    local offMin = LF:Get("offspecUpgradeMin") or 0.15
+    local main, off
+    for _, role in ipairs(G:Roles()) do
+        local r = res[role]
+        if type(r) == "table" and r.delta and r.delta > 0 and (r.empty or (r.pct or 0) >= 0.005) then
+            local v = r.empty and math.huge or r.pct
+            local active = G.IsActive and G:IsActive(role)
+            if active then
+                if not main or v > main.v then main = { role = role, v = v } end
+            elseif v >= offMin and (not off or v > off.v) then
+                off = { role = role, v = v }
+            end
+        end
+    end
+    -- no spec known (nothing marked active): treat every spec as yours, as before
+    if not main and not off then
+        local anyActive = false
+        for _, role in ipairs(G:Roles()) do if G.IsActive and G:IsActive(role) then anyActive = true end end
+        if not anyActive then
+            for _, role in ipairs(G:Roles()) do
+                local r = res[role]
+                if type(r) == "table" and r.delta and r.delta > 0 and (r.empty or (r.pct or 0) >= 0.005) then
+                    local v = r.empty and math.huge or r.pct
+                    if not main or v > main.v then main = { role = role, v = v } end
+                end
+            end
+        end
+    end
+    local best = main or off
     if not best then return nil end
-    local pct = best.r.empty and math.huge or (best.r.pct or 0)
+    local pct = best.v
     local who = (G.RoleLabel and G:RoleLabel(best.role)) or best.role
     local label = (pct == math.huge) and ("fills an empty slot (" .. who .. ")") or (("+%d%% %s"):format(math.floor(pct * 100 + 0.5), who))
-    return pct, label
+    if best == off then label = "Off-spec: " .. label end
+    return pct, label, best == off
 end
 
 ---------------------------------------------------------------------------

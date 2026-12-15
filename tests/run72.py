@@ -31,6 +31,8 @@ res = L.execute(r"""return function(ns)
   G.Compare = function(_, link) local n = tonumber(link:match("item:(%d+)")); return { DPS = { pct = PCT[n], delta = 1 } } end
   G.BestUpgrade = function(_, res) return { role = "DPS", r = res.DPS } end
   G.RoleLabel = function() return "Shadow" end
+  G.Roles = function() return { "DPS" } end
+  G.IsActive = function(_, r) return r == "DPS" end
   local PRICES = { [7] = 33000 }  -- 3.13g after the 5% AH cut
   ns.AHPrice = function(_, id) return PRICES[id] end
   local LF = ns.LootFilter
