@@ -25,11 +25,26 @@ local function now() return GetTime() end
 local function itemID(link) return link and tonumber(link:match("item:(%d+)")) end
 local function short(name) return name and (name:gsub("%-.*$", "")) or name end
 
-local function find(key, link)
-    for _, d in ipairs(live) do if d.key == key then return d end end
-    -- same item still open from another source
+-- One row per drop. A drop is reported by up to three sources: the roll frame ("r:"),
+-- loot history ("h:") and chat ("c:"). 1.0.98: a report from another source joins the
+-- same item's row even after that row finished (history or chat can name the winner
+-- first), as long as the row is recent and doesn't already have a report from that
+-- source (two of the same item dropping still get two rows).
+RW.MERGE = 120
+local function source(key) return key and key:match("^(%a):") end
+local function find(key, link, wantOpen)
+    for _, d in ipairs(live) do if key and (d.key == key or (d.keys and d.keys[key])) then return d end end
     local id = itemID(link)
-    if id then for _, d in ipairs(live) do if not d.done and itemID(d.link) == id then return d end end end
+    if not id then return nil end
+    local s, t = source(key), now()
+    local best
+    for _, d in ipairs(live) do
+        if itemID(d.link) == id and t - (d.started or t) <= RW.MERGE and not (s and d.srcs and d.srcs[s]) then
+            if not d.done then return d end                    -- open row first
+            if not wantOpen and not best then best = d end   -- else the newest finished one
+        end
+    end
+    return best
 end
 
 local function add(key, link, secs)
@@ -38,6 +53,9 @@ local function add(key, link, secs)
         d = { key = key, link = link, started = now(), rolls = {} }
         table.insert(live, 1, d)
     end
+    d.keys = d.keys or {}; d.srcs = d.srcs or {}
+    d.keys[key] = true
+    local s = source(key); if s then d.srcs[s] = true end
     d.link = d.link or link
     if secs and secs > 0 then d.ends = now() + secs end
     return d
@@ -57,6 +75,7 @@ end
 function RW:SetChoice(link, name, kind, roll)
     if not link or not name then return end
     local d = find(nil, link) or add("c:" .. link, link)
+    d.srcs = d.srcs or {}; d.srcs.c = true
     name = short(name)
     local r = d.rolls[name] or {}
     d.rolls[name] = r
@@ -66,10 +85,9 @@ function RW:SetChoice(link, name, kind, roll)
 end
 
 function RW:SetWinner(link, name)
-    local id = itemID(link)
-    local d
-    for _, x in ipairs(live) do if itemID(x.link) == id and not x.done then d = x; break end end
+    local d = find(nil, link)
     if not d then d = add("c:" .. tostring(link), link) end
+    d.srcs = d.srcs or {}; d.srcs.c = true
     d.winner = name and short(name) or nil
     d.done = true; d.doneAt = now()
     RW:Update()
